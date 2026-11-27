@@ -1,0 +1,18 @@
+[package]
+name = "atk-agents"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[[bin]]
+name = "atk-agents-cli"
+path = "src/cli.rs"
+
+[[bin]]
+name = "atk-agents"
+path = "src/server.rs"

@@ -1,0 +1,187 @@
+[
+  {
+    "id": "team.missing",
+    "principle": "Every project starts from a named team with a template that sets its roles and phases.",
+    "source": "atk-agents"
+  },
+  {
+    "id": "project.summary",
+    "principle": "A one-paragraph concept anchors every later decision and lets roles judge relevance.",
+    "source": "High-concept statement, game pitch practice"
+  },
+  {
+    "id": "vision.pillars",
+    "principle": "A few opinionated pillars let any role reject an idea without escalating it.",
+    "source": "Design pillars, game industry practice"
+  },
+  {
+    "id": "roles.root",
+    "principle": "Exactly one role holds final authority, so every conflict has someone who can resolve it.",
+    "source": "RACI: a single accountable party per decision"
+  },
+  {
+    "id": "roles.template",
+    "principle": "Each discipline the project needs has a named owner, or a recorded reason why not.",
+    "source": "RACI responsibility assignment"
+  },
+  {
+    "id": "roles.charter",
+    "principle": "A role states its mission and what it checks in review so delegated work can be judged consistently.",
+    "source": "Role charters; review checklists"
+  },
+  {
+    "id": "team.size",
+    "principle": "Teams beyond about nine members lose shared context. Split into sub-teams with clear interfaces.",
+    "source": "Team Topologies (Skelton & Pais, 2019); Scrum team size guidance"
+  },
+  {
+    "id": "role.load",
+    "principle": "A role with too much open work exceeds its cognitive load. Split the domain or delegate.",
+    "source": "Team Topologies cognitive load"
+  },
+  {
+    "id": "role.coverage",
+    "principle": "A role that owns no requirements has no defined outcome.",
+    "source": "RACI responsibility assignment"
+  },
+  {
+    "id": "pillar.coverage",
+    "principle": "Each pillar is realised through concrete requirements, otherwise it is only a slogan.",
+    "source": "Requirements traceability, ISO/IEC/IEEE 29148"
+  },
+  {
+    "id": "requirement.ruling",
+    "principle": "A requirement takes effect only after an accountable role other than its proposer accepts it.",
+    "source": "Separation of duties; change control"
+  },
+  {
+    "id": "requirement.trace",
+    "principle": "Every requirement traces to a pillar or a parent requirement, so its reason survives.",
+    "source": "Requirements traceability, ISO/IEC/IEEE 29148"
+  },
+  {
+    "id": "requirement.acceptance",
+    "principle": "A requirement is verifiable only when it states how someone else can check it.",
+    "source": "ISO/IEC/IEEE 29148 verifiable requirements; INVEST testable stories"
+  },
+  {
+    "id": "requirement.vague",
+    "principle": "Subjective words need a measurable criterion or a named judge and reference.",
+    "source": "ISO/IEC/IEEE 29148 unambiguous requirements"
+  },
+  {
+    "id": "requirement.dependency",
+    "principle": "A requirement cannot depend on one that was rejected.",
+    "source": "Requirements consistency, ISO/IEC/IEEE 29148"
+  },
+  {
+    "id": "requirement.conflict",
+    "principle": "Conflicting requirements are resolved by the lowest role with authority over both owners, and the decision is recorded.",
+    "source": "Decision rights; DACI decision records"
+  },
+  {
+    "id": "requirement.verify",
+    "principle": "Accepted requirements are verified with evidence by a role that did not deliver the work.",
+    "source": "Independent verification and validation (IEEE 1012); Definition of Done"
+  },
+  {
+    "id": "requirement.failed",
+    "principle": "A failed verification becomes rework or a refined requirement, never a silent pass.",
+    "source": "Corrective action, ISO 9001"
+  },
+  {
+    "id": "phase.anticipate",
+    "principle": "Each production phase has requirements teams routinely need. Draft them before they are discovered late.",
+    "source": "Stage-gate process (Cooper); game production phases"
+  },
+  {
+    "id": "phase.advance",
+    "principle": "Move to the next phase only when the current phase's topics are covered and must-haves are verified.",
+    "source": "Stage-gate process (Cooper)"
+  },
+  {
+    "id": "work.review",
+    "principle": "Submitted work is reviewed by a manager of the maker or an owner of its requirements.",
+    "source": "Maker-checker review"
+  },
+  {
+    "id": "agents.export",
+    "principle": "Agent files are generated from the team model, so they track its current state.",
+    "source": "atk-agents"
+  },
+  {
+    "id": "design.coverage",
+    "principle": "Must-have requirements are designed before they are built, so builders work from an agreed document rather than assumptions.",
+    "source": "Pre-production design documentation, game production practice"
+  },
+  {
+    "id": "document.missing",
+    "principle": "A linked document must exist where the registry says it lives.",
+    "source": "atk-agents"
+  },
+  {
+    "id": "document.review",
+    "principle": "A design is reviewed by a role other than its author against the requirements it covers before it reaches the product owner.",
+    "source": "Maker-checker review; design reviews"
+  },
+  {
+    "id": "document.approval",
+    "principle": "The product owner has the final say on each design, after the team has ruled out options that break requirements or constraints.",
+    "source": "Scrum product owner accountability"
+  },
+  {
+    "id": "document.stale",
+    "principle": "An approval covers the design and requirements as they were. When either changes, the design needs approval again.",
+    "source": "Configuration management baselines, ISO 10007"
+  },
+  {
+    "id": "goal.plan",
+    "principle": "A goal is broken into deliverables, and each is delegated to the role responsible for it before work starts.",
+    "source": "Work breakdown structure (PMI); RACI responsibility assignment"
+  },
+  {
+    "id": "goal.complete",
+    "principle": "A goal closes when every deliverable has been accepted, so nothing is left half done.",
+    "source": "Definition of Done"
+  },
+  {
+    "id": "work.open",
+    "principle": "Assigned work is produced from its brief, so it carries the role's expertise and the requirements it serves.",
+    "source": "atk-agents"
+  },
+  {
+    "id": "work.blocked",
+    "principle": "Work waits for the work it depends on, so roles build on accepted results rather than guesses. Independent work runs in parallel.",
+    "source": "Critical path method; precedence diagramming"
+  },
+  {
+    "id": "lesson.capture",
+    "principle": "Every send-back or failed check is a chance to improve how a role works. Distil it into a lesson, or record why there is nothing to learn.",
+    "source": "After-action review; retrospectives (Scrum Guide)"
+  },
+  {
+    "id": "lesson.ruling",
+    "principle": "A lesson changes how a role works on every future task, so a role with authority over it accepts it before it takes effect.",
+    "source": "Change control; separation of duties"
+  },
+  {
+    "id": "process.overhead",
+    "principle": "Process should cost less than the work it protects. When reviews, rulings and logs outnumber outputs, lighten the process.",
+    "source": "Lean: eliminate waste (Womack and Jones); proportional governance"
+  },
+  {
+    "id": "process.prune",
+    "principle": "A rule that keeps being waived is not earning its keep. Relax it, retire it, or capture a lesson about when it applies.",
+    "source": "Continuous improvement (Kaizen); retrospectives"
+  },
+  {
+    "id": "playbook.missing",
+    "principle": "Agents should read a short distilled playbook, not the whole lesson log. Once a role has several lessons for a method, distil them.",
+    "source": "Checklists over manuals (Gawande, The Checklist Manifesto)"
+  },
+  {
+    "id": "playbook.stale",
+    "principle": "A playbook must reflect the lessons it summarises. When lessons are added or retired, refresh it.",
+    "source": "atk-agents"
+  }
+]

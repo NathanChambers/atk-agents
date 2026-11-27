@@ -1,0 +1,57 @@
+{
+  "image-gen": {
+    "title": "Image generation",
+    "steps": [
+      "Read the canon documents and approved designs in this brief first. They are binding.",
+      "Log progress with log_work at each meaningful step, and set work on every document you link.",
+      "Write a prompt sheet in Markdown at design/concepts/<goal>/<deliverable>-prompts.md and link it as a reference document covering the requirements it tests.",
+      "Open the sheet with one shared style line built from the pillars, the style requirements and the canon facts. Every prompt repeats it.",
+      "Write one prompt per image: subject, camera and composition, lighting taken from the canon facts, materials, mood from the pillars, and exclusions such as text, logos or people unless they are required.",
+      "Under each prompt, list the requirement IDs the image tests and the exact file name to save it as, under design/concepts/<goal>/gen/ with -a, -b and -c variant suffixes.",
+      "Generate two or three variants of each prompt with an image generator, such as a Codex session. Do not pick winners yet.",
+      "Link each kept image as a reference document with itself as the preview, covering the requirements it tests.",
+      "Write the findings as a design document: what each image confirms, contradicts or reveals about its requirements, plus open questions for the product owner."
+    ]
+  },
+  "atk-vector": {
+    "title": "atk-vector drawing",
+    "steps": [
+      "Use atk-vector to test what can be measured: proportions, layout, distance, palette, contrast and scale.",
+      "Log progress with log_work at each meaningful step, and set work on every document you link.",
+      "Keep text out of drawings. Put keys and legends in the findings document.",
+      "Export each sheet to design/concepts/<goal>/<name>.png and link its session as a reference document with that preview.",
+      "Look at each export at full size and at reduced size before reporting.",
+      "Write the findings and open questions as a design document."
+    ]
+  },
+  "atk-audio": {
+    "title": "atk-audio session",
+    "steps": [
+      "Create one atk-audio session per space or state.",
+      "Log progress with log_work at each meaningful step, and set work on every document you link.",
+      "Render each to WAV and capture a spectrogram or loudness measurement as evidence.",
+      "Link each session as a reference document with a summary of what it represents.",
+      "Write the findings and open questions as a design document."
+    ]
+  },
+  "atk-mesh": {
+    "title": "atk-mesh blockout",
+    "steps": [
+      "Block out forms in atk-mesh at real-world scale.",
+      "Log progress with log_work at each meaningful step, and set work on every document you link.",
+      "Capture views from the player camera height and from an oblique angle.",
+      "Link the workspace as a reference document with a capture as its preview.",
+      "Write the findings and open questions as a design document."
+    ]
+  },
+  "document": {
+    "title": "Design document",
+    "steps": [
+      "Write the document in Markdown under design/<goal>/ or design/.",
+      "Do not write a review or approval status into the file itself. The registry records status, so the file never contradicts it.",
+      "Present options where a choice exists, and record which ones the requirements and constraints rule out.",
+      "Link it as a design document covering its requirements, or as canon when it records binding facts rather than choices.",
+      "Ask a role other than the author to review it. Only the product owner approves design documents."
+    ]
+  }
+}

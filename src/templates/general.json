@@ -1,0 +1,20 @@
+{
+  "id": "general",
+  "title": "General project team",
+  "summary_prompt": "Ask what the team delivers, who it serves, and which decisions need the user’s approval. Summarize the answers before proposing roles and responsibilities.",
+  "pillar_range": [
+    3,
+    5
+  ],
+  "max_roles": 9,
+  "max_open_per_role": 12,
+  "roles": [],
+  "phases": [
+    {
+      "id": "active",
+      "title": "Active",
+      "goal": "Plan, deliver, and verify the team’s work.",
+      "topics": []
+    }
+  ]
+}

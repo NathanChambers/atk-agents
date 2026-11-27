@@ -1,0 +1,4 @@
+/target/
+/.team/
+/.playwright-mcp/
+/bash.exe.stackdump

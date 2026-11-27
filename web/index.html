@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atk-agents</title>
+<style>
+* { box-sizing: border-box }
+:root {
+  --bg: #1b1e24; --panel: #22262e; --raised: #2a2f39; --hover: #313744; --line: #343b48; --border: #485166;
+  --text: #e8eaf0; --muted: #9ea7b8; --faint: #6f7889; --accent: #a9d4c1; --accent-ink: #10161e;
+  --proposed: #d9b866; --accepted: #7fb2e5; --verified: #8fd19e; --failed: #e58a7f; --rejected: #7d8696;
+  --blocking: #e58a7f; --warning: #d9b866; --info: #7fb2e5;
+  --draft: #d9b866; --reviewed: #7fb2e5; --approved: #8fd19e;
+}
+html, body { height: 100% }
+body { margin: 0; color: var(--text); background: var(--bg); font: 14px/1.45 "Inter", system-ui, sans-serif }
+a { color: inherit; text-decoration: none }
+a.link { color: var(--accent) } a.link:hover { text-decoration: underline }
+button, select, input { font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px }
+button { cursor: pointer } button:hover { background: var(--hover) }
+[hidden] { display: none !important }
+code, .mono { font: 12.5px ui-monospace, Consolas, monospace }
+h1 { font-size: 22px; margin: 0 0 4px } h2 { font-size: 15px; margin: 0 0 10px } h3 { font-size: 13px; margin: 0 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em }
+.muted { color: var(--muted) } .faint { color: var(--faint) }
+
+.app { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100dvh }
+.side { display: flex; flex-direction: column; gap: 14px; padding: 16px 12px; background: #161920; border-right: 1px solid var(--line); overflow: auto }
+.brand { padding: 0 8px } .brand strong { display: block; font-size: 16px } .brand span { color: var(--muted); font-size: 12px }
+.nav { display: grid; gap: 2px }
+.nav a { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px; color: var(--muted) }
+.nav a:hover { background: var(--panel); color: var(--text) }
+.nav a.active { background: var(--raised); color: var(--text); box-shadow: inset 3px 0 0 var(--accent) }
+.nav .count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; font-size: 11px; text-align: center; background: var(--line); color: var(--text) }
+.nav .count.alert { background: var(--warning); color: var(--accent-ink); font-weight: 600 }
+.side-foot { margin-top: auto; display: grid; gap: 6px; font-size: 12px; color: var(--faint); padding: 0 6px }
+.side-foot select { width: 100% }
+
+.main { display: flex; flex-direction: column; min-width: 0; overflow: hidden }
+.top { display: flex; align-items: center; gap: 12px; padding: 10px 24px; border-bottom: 1px solid var(--line) }
+.crumbs { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.crumbs a:hover { color: var(--text) } .crumbs b { color: var(--text); font-weight: 600 }
+.search { position: relative; margin-left: auto; width: min(360px, 40vw) }
+.search input { width: 100%; padding-left: 30px }
+.search::before { content: "⌕"; position: absolute; left: 10px; top: 5px; color: var(--faint) }
+.results { position: absolute; z-index: 5; top: 38px; left: 0; right: 0; max-height: 60dvh; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 30px #0008; padding: 4px }
+.results a { display: block; padding: 7px 10px; border-radius: 5px } .results a:hover, .results a.selected { background: var(--hover) }
+.results small { color: var(--faint); margin-right: 6px; text-transform: uppercase; font-size: 10px; letter-spacing: .05em }
+.content { flex: 1; overflow: auto; padding: 22px 24px 40px }
+.page { max-width: 1280px }
+
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; border: 1px solid currentColor; white-space: nowrap; line-height: 18px }
+.tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; background: var(--line); color: var(--muted); white-space: nowrap }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none }
+.s-proposed { color: var(--proposed) } .s-accepted { color: var(--accepted) } .s-verified { color: var(--verified) } .s-failed { color: var(--failed) } .s-rejected { color: var(--rejected) }
+.s-reference { color: var(--muted) } .s-canon { color: var(--accent) } .s-open { color: var(--accepted) } .s-closed { color: var(--verified) } .s-submitted { color: var(--proposed) } .s-unplanned { color: var(--faint) } .s-blocked { color: var(--rejected) } .s-ready { color: var(--accent) } .s-in-progress { color: var(--proposed) } .s-draft { color: var(--draft) } .s-reviewed { color: var(--reviewed) } .s-approved { color: var(--approved) }
+.v-blocking { color: var(--blocking) } .v-warning { color: var(--warning) } .v-info { color: var(--info) }
+.role-chip { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px 1px 2px; border-radius: 10px; background: var(--raised); font-size: 12px; white-space: nowrap }
+.role-chip:hover { background: var(--hover) }
+.avatar { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 9px; font-weight: 700; color: var(--accent-ink) }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px }
+.card.link:hover { border-color: var(--border); background: #252a33 }
+.grid { display: grid; gap: 14px }
+.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) } .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) } .cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.auto { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)) }
+.section { margin-top: 26px }
+.row { display: flex; align-items: center; gap: 10px }
+.wrap { flex-wrap: wrap } .grow { flex: 1; min-width: 0 } .gap-s { gap: 6px }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; align-items: start }
+.summary { color: var(--muted); max-width: 80ch; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.summary.open { display: block }
+.phases { display: flex; gap: 0; margin-top: 16px }
+.phase { flex: 1; padding: 10px 12px; border: 1px solid var(--line); background: var(--panel); min-width: 0 }
+.phase:first-child { border-radius: 8px 0 0 8px } .phase:last-child { border-radius: 0 8px 8px 0 } .phase + .phase { border-left: 0 }
+.phase b { display: block; font-size: 13px } .phase span { font-size: 12px; color: var(--muted) }
+.phase.current { background: #23332d; border-color: #3d6153 } .phase.current b { color: var(--accent) }
+.phase.done b::after { content: " ✓"; color: var(--verified) }
+.bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); margin: 10px 0 8px }
+.bar span { display: block }
+.stat b { font-size: 26px; display: block; line-height: 1.1 }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted) }
+.legend span { display: inline-flex; align-items: center; gap: 5px }
+
+.matrix { border-collapse: separate; border-spacing: 3px; font-size: 12px }
+.matrix th { font-weight: 500; color: var(--muted); text-align: left; padding: 2px 6px }
+.matrix th.col { writing-mode: vertical-rl; transform: rotate(180deg); height: 118px; padding: 4px 0; vertical-align: bottom }
+.matrix td a { display: grid; place-items: center; width: 34px; height: 28px; border-radius: 5px; background: var(--raised); color: var(--text) }
+.matrix td a.zero { background: transparent; border: 1px dashed var(--line); color: var(--faint) }
+.matrix td a:hover { outline: 1px solid var(--accent) }
+
+.list { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden }
+.item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--panel); min-width: 0 }
+a.item:hover { background: #262b34 } a.item.selected { background: var(--raised); box-shadow: inset 3px 0 0 var(--accent) }
+.item.req { display: grid; gap: 3px; align-items: stretch }
+.statement-line { color: var(--muted); font-size: 13px; padding-left: 16px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden } .group-head { padding: 8px 12px; background: #1f232a; color: var(--muted); font-size: 12px; font-weight: 600; display: flex; gap: 8px }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px }
+.toolbar input[type=search] { flex: 1; min-width: 200px }
+.split { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start }
+.split > .detail { position: sticky; top: 0 }
+.detail .statement { font-size: 17px; line-height: 1.5; margin: 8px 0 12px }
+.kv { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 12px; font-size: 13px; margin: 0 }
+.kv dt { color: var(--muted) } .kv dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.criteria { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px }
+.criteria li { display: flex; gap: 8px; align-items: baseline }
+.criteria .tag { width: 58px; text-align: center; flex: none }
+.subhead { margin: 18px 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em }
+
+.org ul { list-style: none; margin: 0; padding-left: 26px; position: relative }
+.org > ul { padding-left: 0 }
+.org li { position: relative; margin: 8px 0 }
+.org ul ul li::before { content: ""; position: absolute; left: -16px; top: -8px; bottom: 50%; width: 14px; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); border-bottom-left-radius: 6px }
+.org .card { display: flex; gap: 14px; align-items: center; padding: 10px 14px; max-width: 760px }
+.org .card p { margin: 2px 0 0; font-size: 12.5px }
+
+.doc-card { display: flex; flex-direction: column; padding: 0; overflow: hidden }
+.thumb { height: 140px; background: #171a20 center / contain no-repeat; border-bottom: 1px solid var(--line); display: grid; place-items: center; color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: .08em }
+.doc-card .body { padding: 12px 14px; display: grid; gap: 6px }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px }
+.filters button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
+.reader { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start }
+.reader .meta { position: sticky; top: 0; display: grid; gap: 14px }
+.banner { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--warning); background: #3a3324; color: var(--text); margin-bottom: 14px }
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 12.5px }
+.timeline li { border-left: 2px solid var(--line); padding-left: 10px }
+.timeline li.reject { border-color: var(--failed) } .timeline li.accept { border-color: var(--verified) } .timeline li.owner { border-color: var(--accent) }
+.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted) }
+.clamp.open { display: block }
+.more { background: none; border: 0; padding: 0; color: var(--accent); font-size: 12px }
+
+.markdown { line-height: 1.65; max-width: 78ch }
+.markdown h1 { font-size: 24px; margin: 4px 0 12px } .markdown h2 { font-size: 18px; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line) } .markdown h3 { font-size: 15px; margin: 20px 0 6px; color: var(--text); text-transform: none; letter-spacing: 0 }
+.markdown p, .markdown ul, .markdown ol { margin: 8px 0 } .markdown li { margin: 3px 0 }
+.markdown code { background: var(--raised); padding: 1px 5px; border-radius: 4px }
+.markdown pre { background: var(--raised); padding: 10px 12px; border-radius: 6px; overflow-x: auto } .markdown pre code { padding: 0; background: none }
+.markdown table { border-collapse: collapse; margin: 10px 0; font-size: 13px } .markdown th, .markdown td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top } .markdown th { background: var(--raised) }
+.markdown blockquote { margin: 8px 0; padding: 2px 12px; border-left: 3px solid var(--accent); color: var(--muted) }
+.markdown img, .viewer-image { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); margin: 8px 0 }
+.markdown a { color: var(--accent) }
+.markdown img, .viewer-image { cursor: zoom-in }
+figure.audio { margin: 6px 0; padding: 8px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; min-width: 220px }
+figure.audio figcaption { font-size: 12px; color: var(--muted); margin-bottom: 4px }
+figure.audio audio, .viewer-audio { width: 100%; height: 36px; display: block }
+figure.audio details { margin-top: 4px; font-size: 12px } figure.audio summary { cursor: pointer; color: var(--faint) }
+figure.audio details img { margin: 6px 0 0 }
+#lightbox { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #0b0d11f2; color: var(--text) }
+#lightbox[open] { display: flex; flex-direction: column }
+#lightbox::backdrop { background: #000c }
+#lightbox .bar-top { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: #14171ce6; border-bottom: 1px solid var(--line) }
+#lightbox .bar-top b { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#lightbox .stage { flex: 1; overflow: auto; display: grid; place-items: center; cursor: grab }
+#lightbox .stage.dragging { cursor: grabbing }
+#lightbox .stage img { display: block; max-width: none; image-rendering: auto; box-shadow: 0 10px 40px #000a }
+#lightbox .stage.fit img { max-width: calc(100vw - 32px); max-height: calc(100dvh - 80px); cursor: zoom-in }
+#lightbox .zoom { min-width: 54px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums }
+
+.gap { display: grid; gap: 4px; padding: 10px 12px; background: var(--panel); border-left: 3px solid var(--info) }
+.gap.blocking { border-left-color: var(--blocking) } .gap.warning { border-left-color: var(--warning) }
+.gap details { font-size: 12px; color: var(--muted) } .gap summary { cursor: pointer; color: var(--faint) }
+.gap .row { font-size: 12px; color: var(--muted) }
+.actor-group { margin-bottom: 18px }
+.empty { padding: 26px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 10px }
+table.plain { width: 100%; border-collapse: collapse; font-size: 13px } table.plain th, table.plain td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top } table.plain th { color: var(--muted); font-weight: 500; font-size: 12px }
+
+@media (max-width: 1100px) { .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) } .split, .reader { grid-template-columns: 1fr } .split > .detail, .reader .meta { position: static } }
+@media (max-width: 800px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) }
+  .side { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line) }
+  .nav { display: flex; flex-wrap: wrap } .side-foot { margin: 0 } .cols-2, .cols-3 { grid-template-columns: 1fr } .hero { grid-template-columns: 1fr }
+}
+</style>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><strong id="brand-name">atk-agents</strong><span id="brand-phase"></span></div>
+    <nav class="nav" id="nav" aria-label="Sections"></nav>
+    <div class="side-foot">
+      <label for="session">Team session</label>
+      <select id="session"></select>
+      <span id="revision"></span>
+    </div>
+  </aside>
+  <div class="main">
+    <div class="top">
+      <div class="crumbs" id="crumbs"></div>
+      <div class="search">
+        <input id="search" type="search" placeholder="Search requirements, documents, roles  ( / )" autocomplete="off" aria-label="Search">
+        <div class="results" id="results" hidden></div>
+      </div>
+    </div>
+    <div class="content" id="content"></div>
+  </div>
+</div>
+<dialog id="lightbox" aria-label="Image viewer">
+  <div class="bar-top"><b id="lightbox-title"></b>
+    <button id="lightbox-out" title="Zoom out (-)">−</button><span class="zoom" id="lightbox-zoom"></span><button id="lightbox-in" title="Zoom in (+)">+</button>
+    <button id="lightbox-fit" title="Fit to window (0)">Fit</button><button id="lightbox-actual" title="Actual size (1)">1:1</button>
+    <a class="link" id="lightbox-open" target="_blank" rel="noopener">Open original</a><button id="lightbox-close" title="Close (Esc)">Close</button></div>
+  <div class="stage fit" id="lightbox-stage"><img id="lightbox-image" alt=""></div>
+</dialog>
+<script>
+const $ = (selector, root = document) => root.querySelector(selector);
+const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const STATUS_ORDER = ['proposed', 'accepted', 'verified', 'failed', 'rejected'];
+const ROLE_COLORS = ['#a9d4c1', '#7fb2e5', '#d9b866', '#e5a07f', '#b9a3e3', '#8fd19e', '#e58ab4', '#7fd4d9', '#c9c27a', '#9fb0c9'];
+
+let state = null;
+let index = null;
+let session = new URLSearchParams(location.search).get('session');
+let events = null;
+const ui = {
+  filters: { q: '', status: 'live', owner: '', pillar: '', priority: '', group: 'pillar' },
+  docFilter: 'all',
+  guide: { blocking: true, warning: true, info: false },
+  summaryOpen: false,
+  docCache: new Map(),
+};
+
+// ---------------------------------------------------------------- Data
+
+function buildIndex() {
+  const doc = state.document;
+  const roles = new Map(doc.roles.map((role, position) => [role.id, { ...role, color: ROLE_COLORS[position % ROLE_COLORS.length] }]));
+  const requirements = new Map(doc.requirements.map((requirement) => [requirement.id, requirement]));
+  const children = new Map();
+  for (const requirement of doc.requirements) {
+    if (!requirement.parent) continue;
+    if (!children.has(requirement.parent)) children.set(requirement.parent, []);
+    children.get(requirement.parent).push(requirement);
+  }
+  const pillarOf = (requirement, seen = new Set()) => {
+    if (requirement.pillar) return requirement.pillar;
+    if (!requirement.parent || seen.has(requirement.id)) return '';
+    seen.add(requirement.id);
+    const parent = requirements.get(requirement.parent);
+    return parent ? pillarOf(parent, seen) : '';
+  };
+  const gapsByTarget = new Map();
+  for (const gap of state.gaps) {
+    if (!gapsByTarget.has(gap.target)) gapsByTarget.set(gap.target, []);
+    gapsByTarget.get(gap.target).push(gap);
+  }
+  const staleDocuments = new Set(state.gaps.filter((gap) => gap.rule === 'document.stale').map((gap) => gap.target.slice(9)));
+  return { roles, requirements, children, pillarOf, gapsByTarget, staleDocuments };
+}
+
+const live = (requirement) => requirement.status !== 'rejected';
+const openGoals = () => (state.document.goals || []).filter((goal) => goal.status === 'open');
+const ownerDecisions = () => state.gaps.filter((gap) => gap.actor === 'product-owner');
+const attentionGaps = () => state.gaps.filter((gap) => gap.severity !== 'info');
+const assetUrl = (path) => `/api/asset?path=${encodeURIComponent(path)}`;
+const isImage = (path) => /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
+const thumbnail = (d) => d.preview ? assetUrl(d.preview) : (d.kind === 'file' && isImage(d.location) ? assetUrl(d.location) : '');
+
+// ---------------------------------------------------------------- Small pieces
+
+function avatar(id, size = 18) {
+  const role = index.roles.get(id);
+  const initials = role ? role.title.split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase() : '?';
+  const color = role ? role.color : 'var(--line)';
+  return `<span class="avatar" style="background:${color};width:${size}px;height:${size}px;font-size:${Math.round(size / 2.2)}px">${esc(initials)}</span>`;
+}
+
+function roleChip(id, linked = true) {
+  const role = index.roles.get(id);
+  if (!role) return `<span class="role-chip">${esc(id)}</span>`;
+  if (!linked) return `<span class="role-chip" title="${esc(role.title)}">${avatar(id)}${esc(role.title)}</span>`;
+  return `<a class="role-chip" href="#/role/${esc(id)}" title="${esc(role.title)}">${avatar(id)}${esc(role.title)}</a>`;
+}
+const statusChip = (status) => `<span class="chip s-${esc(status)}">${esc(status)}</span>`;
+const priorityTag = (priority) => `<span class="tag">${esc(priority === 'wont' ? "won't" : priority)}</span>`;
+const reqLink = (id) => `<a class="link mono" href="#/requirement/${esc(id)}">${esc(id)}</a>`;
+const pillarLink = (id) => id ? `<a class="link" href="#/pillar/${esc(id)}">${esc(id)}</a>` : '<span class="faint">none</span>';
+const isReference = (d) => d.purpose === 'reference' || d.purpose === 'canon';
+const docStatus = (d) => isReference(d) ? `<span class="chip s-${esc(d.purpose)}">${esc(d.purpose)}</span>` : d.auto_approved ? `${statusChip(d.status)}<span class="chip s-reference" title="Approved by team review; it covers no must-have requirement">auto</span>` : `${statusChip(d.status)}${index.staleDocuments.has(d.id) ? '<span class="chip v-warning">stale</span>' : ''}`;
+const docLink = (d) => `<a class="link" href="#/document/${esc(d.id)}">${esc(d.title)}</a>`;
+const dotFor = (status) => `<span class="dot" style="background:var(--${esc(status)})"></span>`;
+
+function targetLink(target) {
+  const [kind, id] = target.split(/:(.*)/s);
+  if (kind === 'requirement') return reqLink(id);
+  if (kind === 'document') { const d = state.document.documents.find((x) => x.id === id); return d ? docLink(d) : esc(target); }
+  if (kind === 'role') return index.roles.has(id) ? roleChip(id) : `<span class="mono">${esc(id)}</span>`;
+  if (kind === 'pillar') return pillarLink(id);
+  if (kind === 'conflict') return id.split('+').map(reqLink).join(' vs ');
+  return `<span class="mono faint">${esc(target)}</span>`;
+}
+
+function gapMessage(gap) {
+  if (gap.rule === 'document.approval') return 'Passed team review and is waiting for your decision. Tell the agent to approve it or send it back with notes.';
+  return gap.message;
+}
+
+function gapCard(gap, showActor = true) {
+  return `<div class="gap ${esc(gap.severity)}">
+    <div class="row wrap gap-s"><span class="chip v-${esc(gap.severity)}">${esc(gap.severity)}</span>${targetLink(gap.target)}${showActor ? `<span class="grow"></span>${gap.actor === 'product-owner' ? '<span class="chip" style="color:var(--accent)">you</span>' : roleChip(gap.actor)}` : ''}</div>
+    <div>${esc(gapMessage(gap))}</div>
+    <details><summary>Why and how</summary><p>${esc(gap.principle)}</p><p class="mono">${esc(gap.rule)} · ${esc(gap.ask)} → ${esc(gap.submit)}</p></details>
+  </div>`;
+}
+
+function statusBar(requirements) {
+  const counts = STATUS_ORDER.map((status) => [status, requirements.filter((r) => r.status === status).length]).filter(([, n]) => n > 0);
+  const total = requirements.length || 1;
+  const bar = counts.map(([status, n]) => `<span style="width:${(n / total) * 100}%;background:var(--${status})" title="${n} ${status}"></span>`).join('');
+  const legend = counts.map(([status, n]) => `<span>${dotFor(status)}${n} ${status}</span>`).join('');
+  return `<div class="bar">${bar}</div><div class="legend">${legend}</div>`;
+}
+
+function requirementRow(requirement, selected) {
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const query = params.toString() ? `?${params}` : '';
+  return `<a class="item req${selected ? ' selected' : ''}" href="#/requirement/${esc(requirement.id)}${query}">
+    <span class="row gap-s">${dotFor(requirement.status)}<span class="mono grow clip">${esc(requirement.id)}</span>${priorityTag(requirement.priority)}${roleChip(requirement.owner, false)}</span>
+    <span class="statement-line">${esc(requirement.statement)}</span></a>`;
+}
+
+// ---------------------------------------------------------------- Routing
+
+function parseRoute() {
+  let raw = location.hash.slice(1);
+  if (/^(tab|doc)=/.test(raw)) {
+    const legacy = new URLSearchParams(raw);
+    raw = legacy.get('doc') ? `/document/${legacy.get('doc')}` : `/${legacy.get('tab') === 'system' ? 'overview' : legacy.get('tab')}`;
+  }
+  const [path, query = ''] = raw.replace(/^\//, '').split('?');
+  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+  return { page: parts[0] || 'overview', id: parts[1] || '', params: new URLSearchParams(query) };
+}
+
+const NAV = [
+  ['overview', 'Overview'], ['decisions', 'Your decisions'], ['work', 'Goals and work'], ['pillars', 'Pillars'], ['team', 'Team'],
+  ['requirements', 'Requirements'], ['documents', 'Documents'], ['guide', 'Guide'],
+];
+const SECTION_OF = { requirement: 'requirements', role: 'team', pillar: 'pillars', document: 'documents' };
+const workLink = (item) => `<a class="link" href="#/work/${esc(item.id)}">${esc(item.task)}</a>`;
+const when = (seconds) => new Date(seconds * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function workState(item) {
+  const blocked = (index.gapsByTarget.get(`work:${item.id}`) || []).find((gap) => gap.rule === 'work.blocked');
+  if (item.status !== 'open') return { status: item.status, blockers: [] };
+  if (blocked) return { status: 'blocked', blockers: blocked.context.blocked_by || [] };
+  return { status: item.log && item.log.length ? 'in progress' : 'ready', blockers: [] };
+}
+
+function renderNav(route) {
+  const doc = state.document;
+  const counts = {
+    decisions: [ownerDecisions().length, ownerDecisions().length > 0],
+    pillars: [doc.pillars.length], team: [doc.roles.length], requirements: [doc.requirements.filter(live).length],
+    documents: [doc.documents.length], work: [openGoals().length + doc.work.filter((w) => w.status !== 'accepted').length], guide: [attentionGaps().length, state.gaps.some((g) => g.severity === 'blocking')],
+  };
+  const section = SECTION_OF[route.page] || route.page;
+  $('#nav').innerHTML = NAV.map(([page, label]) => {
+    const [count, alert] = counts[page] || [];
+    const badge = count ? `<span class="count${alert ? ' alert' : ''}">${count}</span>` : '';
+    return `<a href="#/${page}" class="${section === page ? 'active' : ''}">${esc(label)}${badge}</a>`;
+  }).join('');
+  $('#brand-name').textContent = doc.project.name;
+  const phase = state.template.phases.find((p) => p.id === doc.project.phase);
+  const ceremony = doc.project.ceremony || (phase && phase.ceremony) || 'standard';
+  $('#brand-phase').textContent = `${phase ? phase.title : doc.project.phase} phase · ${ceremony} process`;
+  $('#revision').textContent = `Revision ${doc.revision}`;
+}
+
+function crumbs(route) {
+  const label = Object.fromEntries(NAV)[SECTION_OF[route.page] || route.page] || route.page;
+  const section = SECTION_OF[route.page] || route.page;
+  if (!route.id) return `<b>${esc(label)}</b>`;
+  let name = route.id;
+  if (route.page === 'role') name = index.roles.get(route.id)?.title || route.id;
+  if (route.page === 'document') name = state.document.documents.find((d) => d.id === route.id)?.title || route.id;
+  if (route.page === 'work') name = state.document.work.find((w) => w.id === route.id)?.task || route.id;
+  return `<a href="#/${section}">${esc(label)}</a> / <b>${esc(name)}</b>`;
+}
+
+// ---------------------------------------------------------------- Pages
+
+function overviewPage() {
+  const doc = state.document;
+  const template = state.template;
+  const current = template.phases.findIndex((p) => p.id === doc.project.phase);
+  const liveRequirements = doc.requirements.filter(live);
+  const covered = (topic) => liveRequirements.some((r) => r.topics.includes(topic.id));
+  const phases = template.phases.map((phase, position) => {
+    const done = phase.topics.filter(covered).length;
+    const detail = position <= current ? `${done} of ${phase.topics.length} topics covered` : `${phase.topics.length} topics`;
+    return `<div class="phase ${position === current ? 'current' : position < current ? 'done' : ''}" title="${esc(phase.goal)}"><b>${esc(phase.title)}</b><span>${esc(detail)}</span></div>`;
+  }).join('');
+  const designs = doc.documents.filter((d) => !isReference(d));
+  const docCounts = ['approved', 'reviewed', 'draft'].map((s) => [s, designs.filter((d) => d.status === s).length]).concat([['reference', doc.documents.length - designs.length]]);
+  const severity = (s) => state.gaps.filter((g) => g.severity === s).length;
+  const decisions = ownerDecisions();
+  return `<div class="page">
+    <div class="hero">
+      <div><h1>${esc(doc.project.name)}</h1>
+        <div class="summary ${ui.summaryOpen ? 'open' : ''}" id="summary">${esc(doc.project.summary || 'No concept summary yet.')}</div>
+        <button class="more" id="summary-toggle">${ui.summaryOpen ? 'Show less' : 'Show more'}</button></div>
+    </div>
+    <div class="phases">${phases}</div>
+    <div class="grid cols-4 section">
+      <a class="card link stat" href="#/requirements"><h3>Requirements</h3><b>${liveRequirements.length}</b>${statusBar(liveRequirements)}</a>
+      <a class="card link stat" href="#/documents"><h3>Documents</h3><b>${doc.documents.length}</b><div class="legend" style="margin-top:10px">${docCounts.map(([s, n]) => `<span>${s === 'reference' ? '<span class="dot" style="background:var(--muted)"></span>' : dotFor(s)}${n} ${s}</span>`).join('')}</div></a>
+      <a class="card link stat" href="#/team"><h3>Team</h3><b>${doc.roles.length}</b><div class="legend" style="margin-top:10px"><span>${doc.pillars.length} pillars</span><span>${doc.work.length} work items</span></div></a>
+      <a class="card link stat" href="#/guide"><h3>Open gaps</h3><b>${severity('blocking') + severity('warning')}</b><div class="legend" style="margin-top:10px"><span class="v-blocking">${severity('blocking')} blocking</span><span class="v-warning">${severity('warning')} warnings</span><span class="v-info">${severity('info')} info</span></div></a>
+    </div>
+    ${openGoals().length ? `<div class="section"><h2>Active goals</h2><div class="grid">${openGoals().map(goalCard).join('')}</div></div>` : ''}
+    <div class="grid cols-2 section">
+      <div><h2>Waiting on you</h2>${decisions.length ? `<div class="grid">${decisions.map((gap) => decisionCard(gap)).join('')}</div>` : '<div class="empty">Nothing is waiting for your decision.</div>'}</div>
+      <div><h2>Coverage: pillars by role</h2><div class="card" style="overflow-x:auto">${coverageMatrix()}</div><p class="faint" style="font-size:12px">Live requirements that trace to each pillar, directly or through a parent. Click a cell to list them.</p></div>
+    </div>
+  </div>`;
+}
+
+function coverageMatrix() {
+  const doc = state.document;
+  const liveRequirements = doc.requirements.filter(live);
+  const head = doc.roles.map((role) => `<th class="col" title="${esc(role.title)}">${esc(role.title)}</th>`).join('');
+  const rows = doc.pillars.map((pillar) => {
+    const cells = doc.roles.map((role) => {
+      const n = liveRequirements.filter((r) => r.owner === role.id && index.pillarOf(r) === pillar.id).length;
+      return `<td><a class="${n ? '' : 'zero'}" href="#/requirements?pillar=${esc(pillar.id)}&owner=${esc(role.id)}" title="${esc(role.title)} · ${esc(pillar.id)}">${n || '·'}</a></td>`;
+    }).join('');
+    return `<tr><th><a class="link" href="#/pillar/${esc(pillar.id)}">${esc(pillar.id)}</a></th>${cells}</tr>`;
+  }).join('');
+  return `<table class="matrix"><tr><th></th>${head}</tr>${rows}</table>`;
+}
+
+function decisionCard(gap) {
+  const id = gap.target.slice(9);
+  const d = state.document.documents.find((x) => x.id === id);
+  if (!d) return gapCard(gap);
+  const thumb = thumbnail(d);
+  const lastReview = d.reviews[d.reviews.length - 1];
+  return `<a class="card link row" href="#/document/${esc(d.id)}" style="align-items:flex-start">
+    ${thumb ? `<span class="thumb" style="width:96px;height:64px;flex:none;border-radius:6px;background-image:url('${esc(thumb)}')"></span>` : ''}
+    <span class="grow"><b>${esc(d.title)}</b><br><span class="muted" style="font-size:12.5px">${esc(d.summary || d.location)}</span>
+    ${lastReview ? `<br><span class="faint" style="font-size:12px">Reviewed by ${esc(index.roles.get(lastReview.by)?.title || lastReview.by)}</span>` : ''}</span>
+    ${statusChip(d.status)}</a>`;
+}
+
+function decisionsPage() {
+  const doc = state.document;
+  const decisions = ownerDecisions();
+  const autoDocs = doc.documents.filter((d) => d.auto_approved);
+  const autoLessons = (doc.lessons || []).filter((lesson) => (lesson.ruling_note || '').startsWith('Accepted automatically'));
+  const ownerAccepted = doc.requirements.filter((r) => (r.ruling_note || '').startsWith('Accepted by its owner'));
+  const digest = [
+    ...autoDocs.map((d) => `<div class="item"><span class="tag">design</span><span class="grow">${docLink(d)}</span>${roleChip(d.owner)}<span class="faint" style="font-size:12px">approved by team review</span></div>`),
+    ...ownerAccepted.map((r) => `<div class="item"><span class="tag">requirement</span><span class="grow">${reqLink(r.id)} <span class="muted">${esc(r.statement)}</span></span>${roleChip(r.owner)}<span class="faint" style="font-size:12px">accepted by its owner</span></div>`),
+    ...autoLessons.map((lesson) => `<div class="item"><span class="tag">lesson</span><span class="grow">${esc(lesson.guidance)}</span>${lesson.role ? roleChip(lesson.role) : ''}<span class="faint" style="font-size:12px">from your feedback</span></div>`),
+  ];
+  return `<div class="page"><h1>Your decisions</h1><p class="muted">Design documents that passed team review and touch a must-have requirement. Read each one, then tell the agent to approve it or send it back with notes.</p>
+    ${decisions.length ? `<div class="grid" style="max-width:900px">${decisions.map(decisionCard).join('')}</div>` : '<div class="empty">Nothing is waiting for your decision.</div>'}
+    <div class="section" style="max-width:900px"><h2>Decided without you</h2><p class="muted">Lower-stakes decisions the process settled on its own. Skim them, and send anything back if you disagree.</p>${digest.length ? `<div class="list">${digest.join('')}</div>` : '<div class="empty">Nothing yet.</div>'}</div></div>`;
+}
+
+function pillarsPage() {
+  const doc = state.document;
+  const cards = doc.pillars.map((pillar) => {
+    const requirements = doc.requirements.filter((r) => live(r) && index.pillarOf(r) === pillar.id);
+    const owners = [...new Set(requirements.map((r) => r.owner))];
+    return `<a class="card link" href="#/pillar/${esc(pillar.id)}"><h2>${esc(pillar.id)}</h2><p class="muted" style="margin:0">${esc(pillar.statement)}</p>
+      ${statusBar(requirements)}<div class="row wrap gap-s" style="margin-top:8px">${owners.map((owner) => roleChip(owner, false)).join('')}</div></a>`;
+  }).join('');
+  return `<div class="page"><h1>Pillars</h1><p class="muted">The few opinionated statements every requirement should trace back to.</p>
+    <div class="grid auto">${cards || '<div class="empty">No pillars yet.</div>'}</div>
+    <div class="section"><h2>Coverage by role</h2><div class="card" style="overflow-x:auto;display:inline-block;max-width:100%">${coverageMatrix()}</div></div></div>`;
+}
+
+function pillarPage(id) {
+  const doc = state.document;
+  const pillar = doc.pillars.find((p) => p.id === id);
+  if (!pillar) return notFound('pillar', id);
+  const inPillar = (r) => live(r) && index.pillarOf(r) === id;
+  const roots = doc.requirements.filter((r) => inPillar(r) && !(r.parent && index.requirements.has(r.parent) && inPillar(index.requirements.get(r.parent))));
+  const tree = (requirement, depth) => {
+    const kids = (index.children.get(requirement.id) || []).filter(inPillar);
+    return `<div style="padding-left:${depth * 22}px">${requirementRow(requirement, false)}</div>${kids.map((child) => tree(child, depth + 1)).join('')}`;
+  };
+  const all = doc.requirements.filter((r) => live(r) && index.pillarOf(r) === id);
+  return `<div class="page"><h1>${esc(pillar.id)}</h1><p style="font-size:16px;max-width:80ch">${esc(pillar.statement)}</p>${statusBar(all)}
+    <div class="section"><h2>Requirements tracing to this pillar</h2><div class="list">${roots.map((r) => tree(r, 0)).join('') || '<div class="item muted">No requirements yet.</div>'}</div>
+    <p class="faint" style="font-size:12px">Indented rows refine the requirement above them.</p></div>
+    ${gapsSection(`pillar:${id}`)}</div>`;
+}
+
+function lessonList(lessons) {
+  if (!lessons.length) return '<div class="empty">No lessons yet. They are captured from send-backs and failed checks.</div>';
+  const label = { do: 'Do', avoid: 'Avoid', check: 'Check' };
+  return `<div class="list">${lessons.map((lesson) => `<div class="item" style="display:grid;gap:4px">
+    <div class="row wrap gap-s"><span class="tag">${esc(label[lesson.kind] || lesson.kind)}</span><b class="grow">${esc(lesson.guidance)}</b>${lesson.method ? `<span class="tag">${esc(lesson.method)}</span>` : ''}${lesson.portable ? '<span class="chip s-canon">portable</span>' : '<span class="chip s-reference">this project</span>'}<span class="chip s-${lesson.status === 'accepted' ? 'approved' : lesson.status === 'proposed' ? 'draft' : 'rejected'}">${esc(lesson.status)}</span></div>
+    <div class="muted" style="font-size:12.5px">Why: ${esc(lesson.why)}</div>
+    <div class="row wrap gap-s faint" style="font-size:12px">${lesson.role ? roleChip(lesson.role) : '<span>whole team</span>'}<span>proposed by ${esc(index.roles.get(lesson.proposed_by)?.title || lesson.proposed_by)}</span>${lesson.source ? `<span class="mono">${esc(lesson.source)}</span>` : ''}</div></div>`).join('')}</div>`;
+}
+
+function playbookList(playbooks) {
+  if (!playbooks.length) return '<div class="empty">No playbooks yet. A role distils its lessons into one once it has several for a method.</div>';
+  return `<div class="grid auto">${playbooks.map((playbook) => {
+    const scope = playbook.method || 'general';
+    const stale = (index.gapsByTarget.get(`playbook:${playbook.role}/${scope}`) || []).some((gap) => gap.rule === 'playbook.stale');
+    return `<div class="card"><div class="row wrap gap-s">${roleChip(playbook.role)}<span class="tag">${esc(scope)}</span>${stale ? '<span class="chip v-warning">stale</span>' : ''}${playbook.status === 'proposed' ? '<span class="chip s-draft">proposed</span>' : ''}</div>
+      <ul style="margin:10px 0 6px;padding-left:18px;font-size:13px">${playbook.lines.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>
+      <div class="faint" style="font-size:12px">Distilled from ${Object.keys(playbook.based_on).length} lessons</div></div>`;
+  }).join('')}</div>`;
+}
+
+function teamPage() {
+  const doc = state.document;
+  const branch = (parent) => {
+    const members = doc.roles.filter((role) => (role.reports_to || null) === parent);
+    if (!members.length) return '';
+    return `<ul>${members.map((role) => {
+      const owned = doc.requirements.filter((r) => r.owner === role.id && live(r));
+      const open = state.gaps.filter((g) => g.actor === role.id && g.severity !== 'info').length;
+      return `<li><a class="card link" href="#/role/${esc(role.id)}">${avatar(role.id, 34)}
+        <span class="grow"><b>${esc(role.title)}</b> <span class="faint mono">${esc(role.id)}</span><p class="muted clip">${esc(role.mission || 'No mission yet.')}</p></span>
+        <span class="legend" style="flex:none"><span>${plural(owned.length, 'requirement')}</span>${open ? `<span class="v-warning">${open} to act on</span>` : ''}</span></a>${branch(role.id)}</li>`;
+    }).join('')}</ul>`;
+  };
+  const lessons = state.document.lessons || [];
+  return `<div class="page"><h1>Team</h1><p class="muted">Who reports to whom. The top role arbitrates conflicts; you, as product owner, approve designs.</p>
+    <div class="org">${branch(null) || '<div class="empty">No roles yet.</div>'}</div>
+    <div class="section"><h2>Playbooks</h2><p class="muted">What agents actually read: each role's lessons distilled into a few lines per method. Briefs include these instead of the full lessons.</p>${playbookList(state.document.playbooks || [])}</div>
+    <div class="section"><h2>Lessons</h2><p class="muted">What the team has learned from send-backs and failed checks. Accepted lessons go into every matching brief, and portable ones travel with an exported team.</p>${lessonList(lessons)}</div></div>`;
+}
+
+function rolePage(id) {
+  const doc = state.document;
+  const role = index.roles.get(id);
+  if (!role) return notFound('role', id);
+  const reports = doc.roles.filter((r) => r.reports_to === id);
+  const owned = doc.requirements.filter((r) => r.owner === id && live(r));
+  const documents = doc.documents.filter((d) => d.owner === id);
+  const gaps = state.gaps.filter((g) => g.actor === id);
+  return `<div class="page"><div class="row" style="align-items:flex-start"><div class="grow"><h1>${esc(role.title)}</h1><p class="muted" style="max-width:80ch;font-size:15px">${esc(role.mission || 'No mission yet.')}</p></div></div>
+    <div class="grid cols-2 section">
+      <div class="card"><dl class="kv">
+        <dt>Reports to</dt><dd>${role.reports_to ? roleChip(role.reports_to) : '<span class="muted">Final authority</span>'}</dd>
+        <dt>Direct reports</dt><dd>${reports.map((r) => roleChip(r.id)).join('') || '<span class="faint">none</span>'}</dd>
+        <dt>Domains</dt><dd>${role.domains.map((d) => `<span class="tag">${esc(d)}</span>`).join('') || '<span class="faint">none</span>'}</dd>
+        <dt>Tools</dt><dd>${role.tools.map((t) => `<span class="tag">${esc(t)}</span>`).join('') || '<span class="faint">none</span>'}</dd>
+      </dl></div>
+      <div class="card"><h3>Asks in review</h3><ul style="margin:0;padding-left:18px">${role.review_focus.map((q) => `<li>${esc(q)}</li>`).join('') || '<li class="faint">No review questions yet.</li>'}</ul></div>
+    </div>
+    <div class="section"><h2>Requirements owned (${owned.length})</h2>${statusBar(owned)}<div class="list" style="margin-top:8px">${owned.map((r) => requirementRow(r, false)).join('') || '<div class="item muted">None yet.</div>'}</div></div>
+    ${(state.document.playbooks || []).some((playbook) => playbook.role === id) ? `<div class="section"><h2>Playbooks</h2>${playbookList(state.document.playbooks.filter((playbook) => playbook.role === id))}</div>` : ''}
+    ${(state.document.lessons || []).some((lesson) => lesson.role === id) ? `<div class="section"><h2>Lessons</h2>${lessonList(state.document.lessons.filter((lesson) => lesson.role === id))}</div>` : ''}
+    ${documents.length ? `<div class="section"><h2>Design documents</h2><div class="grid auto">${documents.map(documentCard).join('')}</div></div>` : ''}
+    ${gaps.length ? `<div class="section"><h2>To act on</h2>${guideList(gaps, false)}</div>` : ''}</div>`;
+}
+
+function filteredRequirements() {
+  const f = ui.filters;
+  const q = f.q.trim().toLowerCase();
+  return state.document.requirements.filter((r) => {
+    if (f.status === 'live' && !live(r)) return false;
+    if (f.status && f.status !== 'live' && f.status !== 'all' && r.status !== f.status) return false;
+    if (f.owner && r.owner !== f.owner) return false;
+    if (f.pillar && index.pillarOf(r) !== f.pillar) return false;
+    if (f.priority && r.priority !== f.priority) return false;
+    if (q && !`${r.id} ${r.statement} ${r.rationale} ${r.acceptance.map((c) => c.text).join(' ')}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function requirementsPage(selectedId) {
+  const doc = state.document;
+  const f = ui.filters;
+  const option = (value, label, current) => `<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(label)}</option>`;
+  const toolbar = `<div class="toolbar">
+    <input type="search" id="req-q" placeholder="Filter by text or ID" value="${esc(f.q)}">
+    <select id="req-status">${option('live', 'Live (not rejected)', f.status)}${option('all', 'All statuses', f.status)}${STATUS_ORDER.map((s) => option(s, s, f.status)).join('')}</select>
+    <select id="req-owner">${option('', 'Any owner', f.owner)}${doc.roles.map((r) => option(r.id, r.title, f.owner)).join('')}</select>
+    <select id="req-pillar">${option('', 'Any pillar', f.pillar)}${doc.pillars.map((p) => option(p.id, p.id, f.pillar)).join('')}</select>
+    <select id="req-priority">${option('', 'Any priority', f.priority)}${['must', 'should', 'could', 'wont'].map((p) => option(p, p, f.priority)).join('')}</select>
+    <select id="req-group">${option('pillar', 'Group by pillar', f.group)}${option('owner', 'Group by owner', f.group)}${option('status', 'Group by status', f.group)}${option('', 'No grouping', f.group)}</select>
+  </div>`;
+  const rows = filteredRequirements();
+  const keyOf = { pillar: (r) => index.pillarOf(r) || 'No pillar', owner: (r) => index.roles.get(r.owner)?.title || r.owner, status: (r) => r.status }[f.group];
+  let list = '';
+  if (keyOf) {
+    const groups = new Map();
+    for (const r of rows) { const key = keyOf(r); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(r); }
+    list = [...groups].map(([key, members]) => `<div class="group-head">${esc(key)}<span class="faint">${members.length}</span></div>${members.map((r) => requirementRow(r, r.id === selectedId)).join('')}`).join('');
+  } else {
+    list = rows.map((r) => requirementRow(r, r.id === selectedId)).join('');
+  }
+  const detail = selectedId ? requirementDetail(selectedId) : '<div class="empty">Select a requirement to see its acceptance criteria, traces, documents and history.</div>';
+  return `<div class="page" style="max-width:none"><div class="row"><h1 class="grow">Requirements</h1><span class="muted">${rows.length} shown</span></div>${toolbar}
+    <div class="split"><div class="list">${list || '<div class="item muted">No requirements match these filters.</div>'}</div><div class="detail">${detail}</div></div></div>`;
+}
+
+function requirementDetail(id) {
+  const doc = state.document;
+  const r = index.requirements.get(id);
+  if (!r) return notFound('requirement', id);
+  const kids = index.children.get(id) || [];
+  const designs = doc.documents.filter((d) => d.covers.includes(id));
+  const work = doc.work.filter((w) => w.requirements.includes(id));
+  const decisions = doc.decisions.filter((d) => d.resolves.includes(id));
+  const dependents = doc.requirements.filter((other) => other.depends_on.includes(id));
+  const effective = index.pillarOf(r);
+  return `<div class="card">
+    <div class="row wrap gap-s"><span class="mono" style="font-size:15px">${esc(r.id)}</span>${statusChip(r.status)}${priorityTag(r.priority)}<span class="tag">${esc(r.origin)}</span></div>
+    <div class="statement">${esc(r.statement)}</div>
+    ${r.rationale ? `<p class="muted" style="margin-top:0"><b>Why:</b> ${esc(r.rationale)}</p>` : ''}
+    <div class="subhead">Acceptance</div>
+    ${r.acceptance.length ? `<ul class="criteria">${r.acceptance.map((c) => `<li><span class="tag">${esc(c.method)}</span><span>${esc(c.text)}</span></li>`).join('')}</ul>` : '<p class="v-warning">No acceptance criteria yet.</p>'}
+    <div class="subhead">Ownership and trace</div>
+    <dl class="kv">
+      <dt>Owner</dt><dd>${roleChip(r.owner)}</dd>
+      <dt>Proposed by</dt><dd>${roleChip(r.proposed_by)}${r.ruling_note ? `<span class="muted">${esc(r.ruling_note)}</span>` : ''}</dd>
+      <dt>Pillar</dt><dd>${pillarLink(effective)}${!r.pillar && effective ? '<span class="faint">through its parent</span>' : ''}</dd>
+      ${r.parent ? `<dt>Refines</dt><dd>${reqLink(r.parent)}</dd>` : ''}
+      ${kids.length ? `<dt>Refined by</dt><dd>${kids.map((k) => reqLink(k.id)).join(' ')}</dd>` : ''}
+      ${r.depends_on.length ? `<dt>Depends on</dt><dd>${r.depends_on.map(reqLink).join(' ')}</dd>` : ''}
+      ${dependents.length ? `<dt>Needed by</dt><dd>${dependents.map((d) => reqLink(d.id)).join(' ')}</dd>` : ''}
+      ${r.conflicts_with.length ? `<dt>Conflicts</dt><dd>${r.conflicts_with.map(reqLink).join(' ')}</dd>` : ''}
+      ${r.topics.length ? `<dt>Topics</dt><dd>${r.topics.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</dd>` : ''}
+    </dl>
+    ${designs.length ? `<div class="subhead">Documents</div><div class="grid">${designs.map((d) => `<div class="row">${docLink(d)}${docStatus(d)}</div>`).join('')}</div>` : ''}
+    ${decisions.length ? `<div class="subhead">Decisions</div>${decisions.map((d) => `<p>${esc(d.statement)} <span class="faint">by</span> ${roleChip(d.by)}</p>`).join('')}` : ''}
+    ${work.length ? `<div class="subhead">Work</div>${work.map((w) => `<p><b>${esc(w.task)}</b> ${roleChip(w.role)} <span class="tag">${esc(w.status)}</span></p>`).join('')}` : ''}
+    ${r.verifications.length ? `<div class="subhead">Verification</div><ul class="timeline">${r.verifications.map((v) => `<li class="${v.verdict === 'pass' ? 'accept' : 'reject'}">${roleChip(v.by)} <b>${esc(v.verdict)}</b> ${esc(v.notes)}<br><span class="faint">${v.evidence.map(esc).join(' · ')}</span></li>`).join('')}</ul>` : ''}
+    ${gapsSection(`requirement:${id}`, true)}
+  </div>`;
+}
+
+function documentCard(d) {
+  const thumb = thumbnail(d);
+  const stale = index.staleDocuments.has(d.id);
+  const art = thumb ? `<div class="thumb" style="background-image:url('${esc(thumb)}')"></div>` : `<div class="thumb">${esc(d.kind === 'file' ? (d.location.split('.').pop() || 'file') : d.kind.replace('_', ' '))}</div>`;
+  return `<a class="card link doc-card" href="#/document/${esc(d.id)}">${art}<div class="body">
+    <b>${esc(d.title)}</b><span class="muted clamp" style="font-size:12.5px">${esc(d.summary || d.location)}</span>
+    <div class="row wrap gap-s">${docStatus(d)}<span class="grow"></span>${roleChip(d.owner, false)}</div>
+    <span class="faint" style="font-size:12px">Covers ${plural(d.covers.length, 'requirement')}</span></div></a>`;
+}
+
+function documentsPage() {
+  const doc = state.document;
+  const filters = [['all', 'All'], ['waiting', 'Waiting on you'], ['draft', 'Draft'], ['approved', 'Approved'], ['stale', 'Out of date'], ['canon', 'Canon'], ['reference', 'Reference']];
+  const shown = doc.documents.filter((d) => {
+    if (ui.docFilter === 'canon') return d.purpose === 'canon';
+    if (ui.docFilter === 'reference') return d.purpose === 'reference';
+    if (ui.docFilter === 'all') return true;
+    if (isReference(d)) return false;
+    if (ui.docFilter === 'waiting') return d.status === 'reviewed';
+    if (ui.docFilter === 'stale') return index.staleDocuments.has(d.id);
+    return d.status === ui.docFilter;
+  });
+  return `<div class="page"><h1>Documents</h1><p class="muted">Design documents go through team review and your approval. Reference documents, such as sketches, test sheets and inspiration, are for information only.</p>
+    <div class="filters">${filters.map(([value, label]) => `<button data-doc-filter="${value}" aria-pressed="${ui.docFilter === value}">${esc(label)}</button>`).join('')}</div>
+    <div class="grid auto">${shown.map(documentCard).join('') || '<div class="empty">No documents match.</div>'}</div></div>`;
+}
+
+function documentPage(id) {
+  const d = state.document.documents.find((x) => x.id === id);
+  if (!d) return notFound('document', id);
+  const stale = index.staleDocuments.has(d.id);
+  const banner = d.purpose === 'canon' ? '<div class="banner" style="border-color:var(--accent);background:var(--panel)">Canon: binding facts included in every brief. It needs no review or approval.</div>' : isReference(d) ? '<div class="banner" style="border-color:var(--border);background:var(--panel)">Reference only: inspiration or supporting material. It needs no review or approval.</div>' : d.status === 'reviewed' ? '<div class="banner">This document passed team review and is waiting for your decision. Tell the agent to approve it or send it back with notes.</div>'
+    : stale ? '<div class="banner">Approved, but a requirement it covers or its file changed since. It needs review and your approval again.</div>' : '';
+  const reviews = d.reviews.map((r, position) => `<li class="${esc(r.ruling)}">${roleChip(r.by)} <b>${r.ruling === 'accept' ? 'accepted' : 'sent back'}</b>${r.notes ? `<div class="clamp" id="review-${position}">${esc(r.notes)}</div><button class="more" data-expand="review-${position}">More</button>` : ''}</li>`);
+  if (d.owner_notes) reviews.push(`<li class="owner"><span class="chip" style="color:var(--accent)">you</span> <b>${d.status === 'approved' ? 'approved' : 'sent back'}</b><div class="clamp" id="review-owner">${esc(d.owner_notes)}</div><button class="more" data-expand="review-owner">More</button></li>`);
+  const where = d.kind === 'url' && /^https?:\/\//.test(d.location) ? `<a class="link" href="${esc(d.location)}" target="_blank" rel="noopener noreferrer">${esc(d.location)}</a>` : `<span class="mono">${esc(d.kind === 'file' ? d.location : `${d.kind}: ${d.location}`)}</span>`;
+  return `<div class="page" style="max-width:none">${banner}<div class="reader">
+    <div class="card" id="doc-body" data-doc="${esc(d.id)}"><p class="muted">Loading…</p></div>
+    <div class="meta">
+      <div class="card"><h2>${esc(d.title)}</h2><dl class="kv">
+        <dt>Status</dt><dd>${docStatus(d)}</dd>
+        <dt>Owner</dt><dd>${roleChip(d.owner)}</dd>
+        <dt>Location</dt><dd>${where}</dd>
+      </dl>${d.summary ? `<p class="muted" style="font-size:12.5px;margin-bottom:0">${esc(d.summary)}</p>` : ''}</div>
+      <div class="card"><h3>Covers</h3><div class="row wrap gap-s">${d.covers.map(reqLink).join('') || '<span class="faint">No requirements</span>'}</div></div>
+      <div class="card"><h3>Review history</h3>${reviews.length ? `<ul class="timeline">${reviews.join('')}</ul>` : '<p class="faint">Not reviewed yet.</p>'}</div>
+      ${gapsSection(`document:${id}`, true)}
+    </div></div></div>`;
+}
+
+async function loadDocumentBody() {
+  const body = $('#doc-body');
+  if (!body) return;
+  const id = body.dataset.doc;
+  const cached = ui.docCache.get(id);
+  if (cached) showDocument(body, cached);
+  const response = await fetch(`/api/document?session=${encodeURIComponent(session)}&id=${encodeURIComponent(id)}`);
+  const view = response.ok ? await response.json() : { kind: 'missing', message: await response.text() };
+  if (!$('#doc-body') || $('#doc-body').dataset.doc !== id) return;
+  if (cached && JSON.stringify(cached) === JSON.stringify(view)) return;
+  ui.docCache.set(id, view);
+  showDocument($('#doc-body'), view);
+}
+
+function showDocument(body, view) {
+  body.replaceChildren();
+  if (view.kind === 'markdown') {
+    const article = document.createElement('article');
+    article.className = 'markdown';
+    article.innerHTML = view.html;
+    article.querySelectorAll('a').forEach((link) => {
+      const target = link.getAttribute('href') || '';
+      if (target.startsWith('#doc:')) link.setAttribute('href', `#/document/${encodeURIComponent(target.slice(5))}`);
+      else if (/^https?:/i.test(target)) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+    });
+    body.append(article);
+    return;
+  }
+  const sound = view.kind === 'audio' ? view.url : view.audio;
+  if (sound) {
+    const player = document.createElement('audio');
+    player.className = 'viewer-audio';
+    player.controls = true;
+    player.preload = 'metadata';
+    player.src = sound;
+    body.append(player);
+  }
+  const source = view.kind === 'image' ? view.url : view.preview;
+  if (source) {
+    const image = document.createElement('img');
+    image.className = 'viewer-image';
+    image.src = source;
+    image.alt = '';
+    body.append(image);
+  }
+  const note = document.createElement('pre');
+  note.style.whiteSpace = 'pre-wrap';
+  if (view.kind === 'text') note.textContent = view.text;
+  if (view.kind === 'reference') note.textContent = `${view.document_kind.replace('_', ' ')} session: ${view.location}`;
+  if (view.kind === 'missing') note.textContent = view.message;
+  if (note.textContent) body.append(note);
+}
+
+function goalCard(goal) {
+  const doc = state.document;
+  const kind = (state.template.goals || []).find((k) => k.id === goal.kind);
+  const work = doc.work.filter((w) => w.goal === goal.id);
+  const rows = kind ? kind.deliverables.map((deliverable) => {
+    const item = work.find((w) => w.deliverable === deliverable.id);
+    const status = item ? workState(item).status : 'unplanned';
+    const latest = item && item.log && item.log.length ? item.log[item.log.length - 1] : null;
+    return `<tr><td><b>${item ? `<a class="link" href="#/work/${esc(item.id)}">${esc(deliverable.title)}</a>` : esc(deliverable.title)}</b>${latest ? `<div style="font-size:12px;margin-top:3px">${esc(latest.note)} <span class="faint">${when(latest.at)}</span></div>` : ''}<div class="faint" style="font-size:12px">${esc(deliverable.purpose)}</div></td><td>${roleChip(item ? item.role : deliverable.owner)}${deliverable.contributors.length ? `<div class="faint" style="font-size:12px;margin-top:4px">with ${deliverable.contributors.map((c) => esc(index.roles.get(c)?.title || c)).join(', ')}</div>` : ''}</td><td><span class="tag">${esc(deliverable.method)}</span></td><td><span class="chip s-${esc(status.replace(' ', '-'))}">${esc(status)}</span>${item ? `<div class="mono faint" style="font-size:11px;margin-top:4px">${esc(item.id)}</div>` : ''}</td></tr>`;
+  }).join('') : work.map((w) => `<tr><td><b>${esc(w.task)}</b></td><td>${roleChip(w.role)}</td><td><span class="tag">${esc(w.method || 'document')}</span></td><td><span class="chip s-${esc(w.status)}">${esc(w.status)}</span></td></tr>`).join('');
+  const done = work.filter((w) => w.status === 'accepted').length;
+  const total = kind ? kind.deliverables.length : work.length;
+  const outputs = doc.documents.filter((d) => d.work && work.some((w) => w.id === d.work));
+  const steps = work.reduce((sum, w) => sum + (w.log ? w.log.length : 0) + (w.reviewed_by ? 1 : 0), 0) + outputs.reduce((sum, d) => sum + d.reviews.length, 0);
+  return `<div class="card"><div class="row wrap gap-s"><h2 class="grow" style="margin:0">${esc(goal.statement)}</h2><span class="tag">${esc(kind ? kind.title : 'custom')}</span><span class="chip s-${esc(goal.status)}">${esc(goal.status)}</span>${roleChip(goal.by)}</div>
+    <div class="bar"><span style="width:${total ? (done / total) * 100 : 0}%;background:var(--verified)"></span></div><div class="legend"><span>${done} of ${total} deliverables accepted</span><span title="Logs and reviews compared with documents produced">${steps} process steps · ${outputs.length} outputs</span></div>
+    <table class="plain" style="margin-top:8px"><tr><th>Deliverable</th><th>Responsible</th><th>Method</th><th>Status</th></tr>${rows || '<tr><td colspan="4" class="faint">Nothing planned yet.</td></tr>'}</table></div>`;
+}
+
+function workPage() {
+  const doc = state.document;
+  const goals = doc.goals || [];
+  const goalTitle = (w) => w.goal ? `${esc(w.goal)}${w.deliverable ? ` / ${esc(w.deliverable)}` : ''}` : '';
+  const work = doc.work.map((w) => `<tr><td class="mono">${esc(w.id)}</td><td>${workLink(w)}${w.review_notes ? `<div class="faint">${esc(w.review_notes)}</div>` : ''}<div class="faint mono" style="font-size:11px">${goalTitle(w)}</div></td><td>${roleChip(w.role)}</td><td>${w.requirements.map(reqLink).join(' ')}</td><td><span class="chip s-${esc(workState(w).status.replace(' ', '-'))}">${esc(workState(w).status)}</span></td><td>${w.evidence.map(esc).join('<br>')}</td></tr>`).join('');
+  const decisions = doc.decisions.map((d) => `<tr><td class="mono">${esc(d.id)}</td><td>${esc(d.statement)}</td><td>${roleChip(d.by)}</td><td>${d.resolves.map(reqLink).join(' ')}</td></tr>`).join('');
+  const waivers = doc.waivers.map((w) => `<tr><td class="mono">${esc(w.rule)}</td><td>${targetLink(w.target)}</td><td>${roleChip(w.by)}</td><td>${esc(w.reason)}</td></tr>`).join('');
+  const table = (head, rows, empty) => rows ? `<div class="card" style="padding:4px 8px"><table class="plain"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows}</table></div>` : `<div class="empty">${empty}</div>`;
+  return `<div class="page"><h1>Goals and work</h1>
+    <div class="section"><h2>Goals</h2>${goals.length ? `<div class="grid">${goals.map(goalCard).join('')}</div>` : '<div class="empty">No goals yet. Ask the agent to start one, such as concepting the world.</div>'}</div>
+    <div class="section"><h2>Work items</h2>${table(['ID', 'Task', 'Role', 'Requirements', 'Status', 'Evidence'], work, 'No work assigned yet. Work begins once designs are approved.')}</div>
+    <div class="section"><h2>Conflict decisions</h2>${table(['ID', 'Decision', 'By', 'Resolves'], decisions, 'No conflicts have needed a decision.')}</div>
+    <div class="section"><h2>Waived gaps</h2>${table(['Rule', 'Target', 'By', 'Reason'], waivers, 'Nothing has been waived.')}</div></div>`;
+}
+
+function workItemPage(id) {
+  const doc = state.document;
+  const item = doc.work.find((w) => w.id === id);
+  if (!item) return notFound('work item', id);
+  const { status, blockers } = workState(item);
+  const goal = item.goal ? (doc.goals || []).find((g) => g.id === item.goal) : null;
+  const kind = goal ? (state.template.goals || []).find((k) => k.id === goal.kind) : null;
+  const deliverable = kind && item.deliverable ? kind.deliverables.find((d) => d.id === item.deliverable) : null;
+  const outputs = doc.documents.filter((d) => d.work === id);
+  const events = (item.log || []).map((entry) => ({ at: entry.at, html: `${roleChip(entry.by)} ${esc(entry.note)}` }));
+  const timeline = [...events].map((event) => `<li><span class="faint" style="font-size:12px">${when(event.at)}</span><div>${event.html}</div></li>`);
+  if (item.status !== 'open') timeline.push(`<li class="accept"><b>Submitted</b> ${esc(item.summary)}${item.evidence.length ? `<div class="faint" style="font-size:12px">${item.evidence.map(esc).join('<br>')}</div>` : ''}</li>`);
+  if (item.reviewed_by) timeline.push(`<li class="${item.status === 'accepted' ? 'accept' : 'reject'}">${roleChip(item.reviewed_by)} <b>${item.status === 'accepted' ? 'accepted' : 'sent back'}</b> ${esc(item.review_notes)}</li>`);
+  return `<div class="page" style="max-width:none">
+    <div class="row wrap gap-s"><h1 class="grow" style="margin:0">${esc(item.task)}</h1><span class="chip s-${esc(status.replace(' ', '-'))}">${esc(status)}</span><span class="tag">${esc(item.method || 'document')}</span>${roleChip(item.role)}</div>
+    <p class="muted mono" style="font-size:12px">${esc(item.id)}${goal ? ` · goal ${esc(goal.statement)}` : ''}${deliverable ? ` · ${esc(deliverable.title)}` : ''}</p>
+    ${blockers.length ? `<div class="banner">Waiting for ${blockers.map(esc).join(', ')}.</div>` : ''}
+    <div class="reader" style="margin-top:12px">
+      <div class="grid">
+        <div class="card"><h2>Progress</h2>${timeline.length ? `<ul class="timeline">${timeline.join('')}</ul>` : '<p class="faint">No progress logged yet. Agents log progress with log_work as they go.</p>'}</div>
+        <div class="card"><h2>Outputs so far</h2>${outputs.length ? `<div class="grid auto">${outputs.map(documentCard).join('')}</div>` : '<p class="faint">Nothing linked to this work item yet.</p>'}</div>
+        <details class="card"><summary style="cursor:pointer"><b>Brief</b> <span class="faint">what the role was given</span></summary><div id="brief-body" data-work="${esc(id)}" class="markdown" style="margin-top:10px"><p class="muted">Loading…</p></div></details>
+      </div>
+      <div class="meta">
+        ${deliverable ? `<div class="card"><h3>Deliverable</h3><b>${esc(deliverable.title)}</b><p class="muted" style="font-size:12.5px">${esc(deliverable.purpose)}</p><ul style="margin:0;padding-left:18px;font-size:12.5px">${deliverable.done.map((d) => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
+        <div class="card"><h3>Serves</h3><div class="row wrap gap-s">${item.requirements.map(reqLink).join('') || '<span class="faint">No requirements listed</span>'}</div></div>
+        ${item.depends_on && item.depends_on.length ? `<div class="card"><h3>Depends on</h3>${item.depends_on.map((d) => { const other = doc.work.find((w) => w.id === d); return other ? `<div>${workLink(other)}</div>` : esc(d); }).join('')}</div>` : ''}
+        ${gapsSection(`work:${id}`, true)}
+      </div>
+    </div></div>`;
+}
+
+async function loadBriefBody() {
+  const body = $('#brief-body');
+  if (!body) return;
+  const id = body.dataset.work;
+  const key = `brief:${id}@${state.document.revision}`;
+  let html = ui.docCache.get(key);
+  if (!html) {
+    const response = await fetch(`/api/brief?session=${encodeURIComponent(session)}&work=${encodeURIComponent(id)}`);
+    html = response.ok ? (await response.json()).html : `<p>${esc(await response.text())}</p>`;
+    ui.docCache.set(key, html);
+  }
+  if ($('#brief-body') && $('#brief-body').dataset.work === id) $('#brief-body').innerHTML = html;
+}
+
+function guideList(gaps, showActor) {
+  return `<div class="list" style="background:transparent;border:0;gap:6px">${gaps.map((gap) => gapCard(gap, showActor)).join('')}</div>`;
+}
+
+function guidePage() {
+  const g = ui.guide;
+  const shown = state.gaps.filter((gap) => g[gap.severity]);
+  const groups = new Map();
+  for (const gap of shown) { if (!groups.has(gap.actor)) groups.set(gap.actor, []); groups.get(gap.actor).push(gap); }
+  const order = [...groups.keys()].sort((a, b) => (a === 'product-owner' ? -1 : b === 'product-owner' ? 1 : 0));
+  const count = (s) => state.gaps.filter((gap) => gap.severity === s).length;
+  const toggles = ['blocking', 'warning', 'info'].map((s) => `<button data-guide="${s}" aria-pressed="${g[s]}">${count(s)} ${s}</button>`).join('');
+  const sections = order.map((actor) => {
+    const title = actor === 'product-owner' ? 'You, as product owner' : (index.roles.get(actor)?.title || actor || 'Unassigned');
+    return `<div class="actor-group"><div class="row" style="margin-bottom:8px">${actor === 'product-owner' ? '' : roleChip(actor)}<h2 style="margin:0">${actor === 'product-owner' ? esc(title) : ''}</h2><span class="faint">${groups.get(actor).length}</span></div>${guideList(groups.get(actor), false)}</div>`;
+  }).join('');
+  return `<div class="page" style="max-width:980px"><h1>Guide</h1><p class="muted">What the team is missing or has not verified, grouped by who should act. Info items are routine, such as requirements not yet verified, and are hidden by default.</p>
+    <div class="filters">${toggles}</div>${sections || '<div class="empty">No gaps at these severities.</div>'}</div>`;
+}
+
+function gapsSection(target, compact) {
+  const gaps = index.gapsByTarget.get(target) || [];
+  if (!gaps.length) return '';
+  return compact ? `<div class="subhead">Open gaps</div>${guideList(gaps, true)}` : `<div class="section"><h2>Open gaps</h2>${guideList(gaps, true)}</div>`;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const notFound = (kind, id) => `<div class="empty">No ${esc(kind)} named <span class="mono">${esc(id)}</span>.</div>`;
+
+// ---------------------------------------------------------------- Rendering
+
+function render() {
+  if (!state) return;
+  index = buildIndex();
+  const route = parseRoute();
+  if (route.page === 'requirements' && route.params.toString()) {
+    for (const key of ['owner', 'pillar', 'status', 'priority', 'q']) if (route.params.has(key)) ui.filters[key] = route.params.get(key);
+  }
+  renderNav(route);
+  $('#crumbs').innerHTML = crumbs(route);
+  const pages = {
+    overview: overviewPage, decisions: decisionsPage, pillars: pillarsPage, pillar: () => pillarPage(route.id), team: teamPage, role: () => rolePage(route.id),
+    requirements: () => requirementsPage(''), requirement: () => requirementsPage(route.id), documents: documentsPage, document: () => documentPage(route.id), work: () => (route.id ? workItemPage(route.id) : workPage()), guide: guidePage,
+  };
+  const focus = document.activeElement && document.activeElement.id;
+  const caret = document.activeElement && document.activeElement.selectionStart;
+  $('#content').innerHTML = (pages[route.page] || overviewPage)();
+  bindPage();
+  if (focus && $(`#${focus}`) && focus !== 'search') { const el = $(`#${focus}`); el.focus(); if (caret != null && el.setSelectionRange) el.setSelectionRange(caret, caret); }
+  loadDocumentBody();
+  loadBriefBody();
+}
+
+function bindPage() {
+  const toggle = $('#summary-toggle');
+  if (toggle) toggle.addEventListener('click', () => { ui.summaryOpen = !ui.summaryOpen; render(); });
+  for (const [id, key] of [['req-q', 'q'], ['req-status', 'status'], ['req-owner', 'owner'], ['req-pillar', 'pillar'], ['req-priority', 'priority'], ['req-group', 'group']]) {
+    const input = $(`#${id}`);
+    if (!input) continue;
+    input.addEventListener(input.tagName === 'INPUT' ? 'input' : 'change', () => {
+      ui.filters[key] = input.value;
+      if (location.hash.includes('?')) history.replaceState(null, '', location.hash.split('?')[0] || '#/requirements');
+      render();
+    });
+  }
+  document.querySelectorAll('[data-doc-filter]').forEach((button) => button.addEventListener('click', () => { ui.docFilter = button.dataset.docFilter; render(); }));
+  document.querySelectorAll('[data-guide]').forEach((button) => button.addEventListener('click', () => { ui.guide[button.dataset.guide] = !ui.guide[button.dataset.guide]; render(); }));
+  document.querySelectorAll('[data-expand]').forEach((button) => button.addEventListener('click', () => {
+    const target = $(`#${button.dataset.expand}`);
+    target.classList.toggle('open');
+    button.textContent = target.classList.contains('open') ? 'Less' : 'More';
+  }));
+  document.querySelectorAll('.clamp').forEach((element) => {
+    const button = element.nextElementSibling;
+    if (button && button.classList.contains('more') && element.scrollHeight <= element.clientHeight + 2) button.hidden = true;
+  });
+}
+
+// ---------------------------------------------------------------- Image viewer
+
+const lightbox = { scale: 1, fit: true, drag: null };
+
+function openLightbox(source, title) {
+  const image = $('#lightbox-image');
+  image.src = source;
+  image.alt = title || '';
+  $('#lightbox-title').textContent = title || source.split('path=').pop().replace(/%2F/gi, '/');
+  $('#lightbox-open').href = source;
+  setFit(true);
+  $('#lightbox').showModal();
+}
+
+function setFit(fit) {
+  lightbox.fit = fit;
+  $('#lightbox-stage').classList.toggle('fit', fit);
+  const image = $('#lightbox-image');
+  image.style.width = fit ? '' : `${Math.round(image.naturalWidth * lightbox.scale)}px`;
+  $('#lightbox-zoom').textContent = fit ? 'fit' : `${Math.round(lightbox.scale * 100)}%`;
+}
+
+function zoomTo(scale, anchor) {
+  const stage = $('#lightbox-stage');
+  const image = $('#lightbox-image');
+  const previous = lightbox.fit ? image.clientWidth / (image.naturalWidth || 1) : lightbox.scale;
+  const point = anchor || { x: stage.clientWidth / 2, y: stage.clientHeight / 2 };
+  const contentX = (stage.scrollLeft + point.x) / previous;
+  const contentY = (stage.scrollTop + point.y) / previous;
+  lightbox.scale = Math.min(8, Math.max(0.1, scale));
+  setFit(false);
+  stage.scrollLeft = contentX * lightbox.scale - point.x;
+  stage.scrollTop = contentY * lightbox.scale - point.y;
+}
+
+function currentScale() {
+  const image = $('#lightbox-image');
+  return lightbox.fit ? image.clientWidth / (image.naturalWidth || 1) : lightbox.scale;
+}
+
+$('#content').addEventListener('click', (event) => {
+  const image = event.target.closest('.markdown img, .viewer-image');
+  if (!image) return;
+  event.preventDefault();
+  openLightbox(image.src, image.alt);
+});
+$('#lightbox-close').addEventListener('click', () => $('#lightbox').close());
+$('#lightbox-fit').addEventListener('click', () => setFit(true));
+$('#lightbox-actual').addEventListener('click', () => zoomTo(1));
+$('#lightbox-in').addEventListener('click', () => zoomTo(currentScale() * 1.25));
+$('#lightbox-out').addEventListener('click', () => zoomTo(currentScale() / 1.25));
+$('#lightbox-image').addEventListener('click', (event) => {
+  if (lightbox.moved) return;
+  const stage = $('#lightbox-stage').getBoundingClientRect();
+  if (lightbox.fit) zoomTo(1, { x: event.clientX - stage.left, y: event.clientY - stage.top });
+  else setFit(true);
+});
+$('#lightbox-stage').addEventListener('wheel', (event) => {
+  event.preventDefault();
+  const stage = $('#lightbox-stage').getBoundingClientRect();
+  zoomTo(currentScale() * (event.deltaY < 0 ? 1.15 : 1 / 1.15), { x: event.clientX - stage.left, y: event.clientY - stage.top });
+}, { passive: false });
+$('#lightbox-stage').addEventListener('pointerdown', (event) => {
+  const stage = $('#lightbox-stage');
+  lightbox.drag = { x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop };
+  lightbox.moved = false;
+  stage.classList.add('dragging');
+});
+window.addEventListener('pointermove', (event) => {
+  if (!lightbox.drag) return;
+  const stage = $('#lightbox-stage');
+  const dx = event.clientX - lightbox.drag.x, dy = event.clientY - lightbox.drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) lightbox.moved = true;
+  stage.scrollLeft = lightbox.drag.left - dx;
+  stage.scrollTop = lightbox.drag.top - dy;
+});
+window.addEventListener('pointerup', () => {
+  lightbox.drag = null;
+  $('#lightbox-stage').classList.remove('dragging');
+  setTimeout(() => { lightbox.moved = false; }, 0);
+});
+$('#lightbox').addEventListener('keydown', (event) => {
+  if (event.key === '+' || event.key === '=') zoomTo(currentScale() * 1.25);
+  if (event.key === '-') zoomTo(currentScale() / 1.25);
+  if (event.key === '0') setFit(true);
+  if (event.key === '1') zoomTo(1);
+});
+
+// ---------------------------------------------------------------- Search
+
+function searchResults(query) {
+  const q = query.trim().toLowerCase();
+  if (!q || !state) return [];
+  const doc = state.document;
+  const hits = [];
+  for (const r of doc.requirements) if (`${r.id} ${r.statement}`.toLowerCase().includes(q)) hits.push(['requirement', r.id, r.statement, `#/requirement/${r.id}`]);
+  for (const d of doc.documents) if (`${d.id} ${d.title} ${d.summary}`.toLowerCase().includes(q)) hits.push(['document', d.title, d.summary, `#/document/${d.id}`]);
+  for (const role of doc.roles) if (`${role.id} ${role.title} ${role.mission}`.toLowerCase().includes(q)) hits.push(['role', role.title, role.mission, `#/role/${role.id}`]);
+  for (const p of doc.pillars) if (`${p.id} ${p.statement}`.toLowerCase().includes(q)) hits.push(['pillar', p.id, p.statement, `#/pillar/${p.id}`]);
+  return hits.slice(0, 30);
+}
+
+function showSearch() {
+  const hits = searchResults($('#search').value);
+  const results = $('#results');
+  results.hidden = !$('#search').value.trim();
+  results.innerHTML = hits.map(([kind, title, detail, href], position) => `<a href="${esc(href)}" class="${position === 0 ? 'selected' : ''}"><small>${esc(kind)}</small><b>${esc(title)}</b><div class="faint clip" style="font-size:12px">${esc(detail)}</div></a>`).join('') || '<div class="faint" style="padding:8px">No matches.</div>';
+}
+
+$('#search').addEventListener('input', showSearch);
+$('#search').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { const first = $('#results a'); if (first) { location.hash = first.getAttribute('href'); $('#search').blur(); } }
+  if (event.key === 'Escape') { $('#search').value = ''; showSearch(); $('#search').blur(); }
+});
+$('#search').addEventListener('blur', () => setTimeout(() => { $('#results').hidden = true; }, 150));
+$('#results').addEventListener('click', () => { $('#search').value = ''; $('#results').hidden = true; });
+document.addEventListener('keydown', (event) => {
+  if (event.key === '/' && document.activeElement.tagName !== 'INPUT') { event.preventDefault(); $('#search').focus(); }
+});
+
+// ---------------------------------------------------------------- Loading
+
+async function loadSessions() {
+  const reply = await (await fetch('/api/sessions')).json();
+  session = session || (reply.sessions.includes(reply.initial) ? reply.initial : reply.sessions[0] || reply.initial);
+  const options = new Set([...reply.sessions, session]);
+  $('#session').innerHTML = [...options].map((id) => `<option${id === session ? ' selected' : ''}>${esc(id)}</option>`).join('');
+}
+
+function listen() {
+  if (events) events.close();
+  events = new EventSource(`/api/events?session=${encodeURIComponent(session)}`);
+  events.addEventListener('change', () => { loadSessions().then(load); });
+}
+
+async function load() {
+  const response = await fetch(`/api/view?session=${encodeURIComponent(session)}`);
+  if (response.status === 404) {
+    state = null;
+    $('#nav').innerHTML = '';
+    $('#crumbs').textContent = session;
+    $('#content').innerHTML = '<div class="empty">Waiting for <code>create_team</code> in this session.</div>';
+    return;
+  }
+  state = await response.json();
+  render();
+}
+
+$('#session').addEventListener('change', () => {
+  session = $('#session').value;
+  history.replaceState(null, '', `?session=${encodeURIComponent(session)}#/overview`);
+  ui.docCache.clear();
+  listen();
+  load();
+});
+window.addEventListener('hashchange', () => { render(); $('#content').scrollTop = 0; });
+
+loadSessions().then(() => { listen(); return load(); });
+</script>

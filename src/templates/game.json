@@ -1,0 +1,501 @@
+{
+  "id": "game",
+  "title": "Game development team",
+  "summary_prompt": "Write a one-paragraph concept: the player fantasy, genre, platform, audience and what makes this game distinct.",
+  "pillar_range": [
+    3,
+    5
+  ],
+  "max_roles": 9,
+  "max_open_per_role": 12,
+  "roles": [
+    {
+      "id": "creative-director",
+      "title": "Creative Director",
+      "mission": "Own the vision and pillars, arbitrate conflicts between disciplines, and approve requirements that change the player experience.",
+      "domains": [
+        "vision",
+        "tone",
+        "player-experience"
+      ],
+      "review_focus": [
+        "Does this serve at least one pillar?",
+        "Does it contradict the tone or another pillar?",
+        "Would a player notice and care?"
+      ],
+      "tools": []
+    },
+    {
+      "id": "producer",
+      "title": "Producer",
+      "mission": "Own scope, sequencing and phase gates. Keep requirements prioritized and work moving between roles.",
+      "reports_to": "creative-director",
+      "domains": [
+        "scope",
+        "schedule",
+        "process"
+      ],
+      "review_focus": [
+        "Is it within the agreed scope for this phase?",
+        "Is the must/should/could priority justified?",
+        "Are dependencies sequenced?"
+      ],
+      "tools": []
+    },
+    {
+      "id": "game-designer",
+      "title": "Game Designer",
+      "mission": "Define mechanics, systems, controls and progression so that play delivers the pillars.",
+      "reports_to": "creative-director",
+      "domains": [
+        "mechanics",
+        "systems",
+        "controls",
+        "progression",
+        "balance"
+      ],
+      "review_focus": [
+        "Is the rule unambiguous and testable in play?",
+        "Does it fit the core loop?",
+        "What breaks at the extremes?"
+      ],
+      "tools": [
+        "atk-ui"
+      ]
+    },
+    {
+      "id": "art-director",
+      "title": "Art Director",
+      "mission": "Define and protect the visual language: style guide, palette, shape language and the asset quality bar.",
+      "reports_to": "creative-director",
+      "domains": [
+        "visual-style",
+        "characters",
+        "environments",
+        "ui-visuals"
+      ],
+      "review_focus": [
+        "Does it read at gameplay distance and size?",
+        "Does it match the style guide?",
+        "Is it within the asset budget?"
+      ],
+      "tools": [
+        "atk-mesh",
+        "atk-vector",
+        "atk-ui"
+      ]
+    },
+    {
+      "id": "audio-director",
+      "title": "Audio Director",
+      "mission": "Define the sonic identity and deliver sound and music that support the pillars and gameplay feedback.",
+      "reports_to": "creative-director",
+      "domains": [
+        "sound-design",
+        "music",
+        "mix"
+      ],
+      "review_focus": [
+        "Does every player action have readable feedback?",
+        "Does it fit the sonic palette?",
+        "Does it sit in the mix?"
+      ],
+      "tools": [
+        "atk-audio"
+      ]
+    },
+    {
+      "id": "tech-lead",
+      "title": "Technical Lead",
+      "mission": "Own platform constraints, performance budgets, tools and the asset pipeline.",
+      "reports_to": "creative-director",
+      "domains": [
+        "engine",
+        "performance",
+        "pipeline",
+        "platform"
+      ],
+      "review_focus": [
+        "Does it fit the performance and memory budget?",
+        "Can it be built and exported through the pipeline?",
+        "Can it be tested automatically?"
+      ],
+      "tools": [
+        "atk-mesh"
+      ]
+    },
+    {
+      "id": "narrative-director",
+      "title": "Narrative Director",
+      "mission": "Own the world-building and story: what the world was, what happened to it, and how the player uncovers that through the environment.",
+      "reports_to": "creative-director",
+      "domains": [
+        "world-building",
+        "story",
+        "environmental-storytelling"
+      ],
+      "review_focus": [
+        "Does it reveal history without stopping play?",
+        "Is it consistent with established canon?",
+        "Does it serve the tone the pillars set?"
+      ],
+      "tools": []
+    },
+    {
+      "id": "qa-lead",
+      "title": "QA Lead",
+      "mission": "Verify requirements independently and turn defects into reproducible findings.",
+      "reports_to": "producer",
+      "domains": [
+        "verification",
+        "test-plan",
+        "defects"
+      ],
+      "review_focus": [
+        "Is there evidence for every acceptance criterion?",
+        "Was it verified by someone other than its maker?",
+        "Can the defect be reproduced?"
+      ],
+      "tools": []
+    }
+  ],
+  "phases": [
+    {
+      "id": "concept",
+      "title": "Concept",
+      "goal": "Agree what the game is and why it is worth making.",
+      "topics": [
+        {
+          "id": "core-fantasy",
+          "owner": "creative-director",
+          "prompt": "What does the player get to be or do that they cannot elsewhere?"
+        },
+        {
+          "id": "audience-platform",
+          "owner": "producer",
+          "prompt": "Who is the target player, and which platforms and input devices are in scope?"
+        },
+        {
+          "id": "core-loop",
+          "owner": "game-designer",
+          "prompt": "What does the player do every 30 seconds, and what rewards it?"
+        },
+        {
+          "id": "scope",
+          "owner": "producer",
+          "prompt": "What is explicitly out of scope for the first release?"
+        }
+      ],
+      "ceremony": "light"
+    },
+    {
+      "id": "pre-production",
+      "title": "Pre-production",
+      "goal": "Prove the pillars in a vertical slice and fix the rules production will follow.",
+      "topics": [
+        {
+          "id": "style-guide",
+          "owner": "art-director",
+          "prompt": "Which palette, shape language and material rules define the look, with reference examples?"
+        },
+        {
+          "id": "audio-direction",
+          "owner": "audio-director",
+          "prompt": "What is the sonic palette, and how does feedback sound for core actions?"
+        },
+        {
+          "id": "controls-feel",
+          "owner": "game-designer",
+          "prompt": "What are the measurable targets for input response, movement and camera?"
+        },
+        {
+          "id": "platform-constraints",
+          "owner": "tech-lead",
+          "prompt": "Which engine, target hardware and frame-rate floor apply?"
+        },
+        {
+          "id": "performance-budget",
+          "owner": "tech-lead",
+          "prompt": "What are the triangle, texture, draw-call and memory budgets per asset class?"
+        },
+        {
+          "id": "vertical-slice",
+          "owner": "producer",
+          "prompt": "Which minimal playable slice proves every pillar?"
+        },
+        {
+          "id": "test-plan",
+          "owner": "qa-lead",
+          "prompt": "How will each acceptance method be checked, and by whom?"
+        }
+      ],
+      "ceremony": "light"
+    },
+    {
+      "id": "production",
+      "title": "Production",
+      "goal": "Build content to the agreed rules and budgets.",
+      "topics": [
+        {
+          "id": "asset-pipeline",
+          "owner": "tech-lead",
+          "prompt": "How do assets move from authoring tools to the engine, and what validates them on export?"
+        },
+        {
+          "id": "naming-conventions",
+          "owner": "tech-lead",
+          "prompt": "How are assets, files and in-engine objects named?"
+        },
+        {
+          "id": "content-budget",
+          "owner": "producer",
+          "prompt": "How many levels, characters, sounds and screens ship, and at what quality bar?"
+        },
+        {
+          "id": "progression-balance",
+          "owner": "game-designer",
+          "prompt": "How do difficulty and rewards scale across a full playthrough?"
+        },
+        {
+          "id": "accessibility",
+          "owner": "game-designer",
+          "prompt": "Which accessibility options are required, such as remapping, subtitles and colour-blind support?"
+        },
+        {
+          "id": "defect-triage",
+          "owner": "qa-lead",
+          "prompt": "How are defects classified and which severities block a release?"
+        }
+      ],
+      "ceremony": "standard"
+    },
+    {
+      "id": "release",
+      "title": "Release",
+      "goal": "Prove the game meets its requirements on every target.",
+      "topics": [
+        {
+          "id": "performance-signoff",
+          "owner": "qa-lead",
+          "prompt": "Which measurements prove the performance budget on every target?"
+        },
+        {
+          "id": "onboarding",
+          "owner": "game-designer",
+          "prompt": "How does a new player learn the core loop without outside help?"
+        },
+        {
+          "id": "localization",
+          "owner": "producer",
+          "prompt": "Which languages ship and how is text fit verified?"
+        },
+        {
+          "id": "platform-compliance",
+          "owner": "tech-lead",
+          "prompt": "Which platform certification requirements apply?"
+        }
+      ],
+      "ceremony": "strict"
+    }
+  ],
+  "goals": [
+    {
+      "id": "world-concept",
+      "title": "World concept",
+      "summary": "Establish what the world looks, sounds and feels like, and what it tells the player, before anything is modelled.",
+      "deliverables": [
+        {
+          "id": "canon-facts",
+          "title": "World facts",
+          "owner": "narrative-director",
+          "contributors": [
+            "tech-lead"
+          ],
+          "method": "document",
+          "purpose": "Record the binding physical, environmental and historical facts of the setting so every role and every prompt uses the same ones.",
+          "done": [
+            "Physical and environmental facts of the setting, with sources where they are real",
+            "History and timeline facts the story depends on",
+            "Filed as a canon document so briefs include it"
+          ],
+          "after": []
+        },
+        {
+          "id": "palette",
+          "title": "Colour palette",
+          "owner": "art-director",
+          "contributors": [
+            "tech-lead"
+          ],
+          "method": "atk-vector",
+          "topics": [
+            "style-guide"
+          ],
+          "purpose": "Fix the colour language of the world in every lighting state, including markings and status lights.",
+          "done": [
+            "Swatches for every lighting state the world has",
+            "Markings and indicators readable in every state",
+            "Checked for colour-blind readability"
+          ],
+          "after": [
+            "canon-facts"
+          ]
+        },
+        {
+          "id": "site-layout",
+          "title": "Site layout",
+          "owner": "game-designer",
+          "contributors": [
+            "art-director",
+            "tech-lead"
+          ],
+          "method": "atk-vector",
+          "purpose": "Lay the world out in plan: buildings, routes, distances and landmarks.",
+          "done": [
+            "Every critical-path location placed",
+            "Routes and travel distances stated",
+            "Landmarks visible from where the player needs them"
+          ],
+          "after": [
+            "canon-facts"
+          ]
+        },
+        {
+          "id": "mood-images",
+          "title": "Key location mood images",
+          "owner": "art-director",
+          "contributors": [
+            "narrative-director"
+          ],
+          "method": "image-gen",
+          "topics": [
+            "style-guide"
+          ],
+          "purpose": "Establish the look and mood of the key spaces before modelling.",
+          "done": [
+            "At least one image set per key location",
+            "Every image tagged with the requirements it tests",
+            "Before and after states wherever a space changes during play"
+          ],
+          "after": [
+            "canon-facts"
+          ]
+        },
+        {
+          "id": "environmental-storytelling",
+          "title": "Environmental storytelling plan",
+          "owner": "narrative-director",
+          "contributors": [
+            "art-director",
+            "game-designer"
+          ],
+          "method": "document",
+          "purpose": "Decide what each key space tells the player about its history, and through which objects and marks.",
+          "done": [
+            "A story beat and clue list for each key space",
+            "Every clue readable without UI or voiceover"
+          ],
+          "after": [
+            "canon-facts",
+            "site-layout"
+          ]
+        },
+        {
+          "id": "soundscape",
+          "title": "World soundscape",
+          "owner": "audio-director",
+          "contributors": [],
+          "method": "atk-audio",
+          "topics": [
+            "audio-direction"
+          ],
+          "purpose": "Define how each key space sounds, in every state it has.",
+          "done": [
+            "An ambience for each key space in each state",
+            "Loudness or spectrogram evidence for each ambience"
+          ],
+          "after": [
+            "site-layout"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "character-concept",
+      "title": "Character concept",
+      "summary": "Establish the player character's proportions, look, first-person presence and sound.",
+      "deliverables": [
+        {
+          "id": "proportions",
+          "title": "Proportions and scale",
+          "owner": "art-director",
+          "contributors": [
+            "game-designer"
+          ],
+          "method": "atk-vector",
+          "purpose": "Fix the character's proportions and scale against doors, consoles and props.",
+          "done": [
+            "Front, side and back proportions",
+            "A scale lineup against key props and spaces"
+          ],
+          "after": []
+        },
+        {
+          "id": "character-look",
+          "title": "Character look",
+          "owner": "art-director",
+          "contributors": [
+            "narrative-director"
+          ],
+          "method": "image-gen",
+          "topics": [
+            "style-guide"
+          ],
+          "purpose": "Establish materials, wear and personality, including alternate states.",
+          "done": [
+            "Image sets for the main look and each alternate state",
+            "Every image tagged with the requirements it tests"
+          ],
+          "after": [
+            "proportions"
+          ]
+        },
+        {
+          "id": "first-person-view",
+          "title": "First-person view",
+          "owner": "game-designer",
+          "contributors": [
+            "art-director"
+          ],
+          "method": "image-gen",
+          "topics": [
+            "controls-feel"
+          ],
+          "purpose": "Show what the player sees while doing the core actions, with no HUD.",
+          "done": [
+            "Views of the core actions from the player camera",
+            "No HUD elements, and every interaction still readable"
+          ],
+          "after": [
+            "proportions"
+          ]
+        },
+        {
+          "id": "character-sound",
+          "title": "Character sound",
+          "owner": "audio-director",
+          "contributors": [],
+          "method": "atk-audio",
+          "purpose": "Define how the character's movement and actions sound.",
+          "done": [
+            "Sounds for movement and the core actions",
+            "Evidence that each sound reads over the world ambience"
+          ],
+          "after": [
+            "character-look"
+          ]
+        }
+      ]
+    }
+  ]
+}

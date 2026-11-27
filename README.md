@@ -1,0 +1,83 @@
+# atk-agents
+
+Set up a project team with an AI agent: vision, pillars, roles, traceable requirements, delegated work and independent verification. Review the whole system in a local browser viewer.
+
+**Status:** Experimental. The command API, rules and team document format may change.
+
+## What you can do
+
+- Capture a project's concept and pillars, and build a team with a clear chain of authority.
+- Grow requirements that trace to pillars, carry checkable acceptance criteria, and record who proposed and accepted them.
+- Assign work with generated briefs, review submissions, and verify requirements with evidence from a role that did not do the work.
+- Export each role as a Claude Code subagent (`.claude/agents/*.md`) and a Codex custom agent (`.codex/agents/*.toml`).
+
+## How it guides the agent
+
+Every editing reply includes `gaps`, focused on the role that acted; read-only replies carry only counts. The gaps are what the team is missing or has not verified, ordered blocking first. A gap names the rule it comes from, the role expected to act, what to do (derive, refine, decide, verify and so on), the command to send, and the context needed. The tool checks structure and authority. The agent writes the content, so requirements keep growing as work reveals new needs.
+
+The rules come from common project practice, such as single accountable owners (RACI), verifiable requirements (ISO/IEC/IEEE 29148), independent verification, team-size limits and stage-gated phases. Send `{"command":"rules"}` to read them with their sources. The first template, `game`, describes a small game development team with concept, pre-production, production and release phases. Treat both as a starting point to refine through use.
+
+## Install
+
+Install a stable Rust toolchain. From the atk-agents source checkout, run:
+
+```sh
+cargo install --path . --locked
+```
+
+Cargo installs `atk-agents-cli` for your agent and `atk-agents` for the browser viewer.
+
+## Use with an agent
+
+Add the [`atk-agents` skill](.agents/skills/atk-agents/SKILL.md) using your agent's skill installation instructions. Open the agent in your project directory and give it a task.
+
+> Set up a team for my game idea: a melancholy bell-ringer explores a drowned town at night.
+
+## Open the viewer
+
+Run `atk-agents` from your project directory. Open the printed URL in your browser. Pass `--session ID` to select a specific team at startup. The viewer follows saved changes and shows:
+
+- **Overview**: the concept, phase progress with topic coverage, counts for requirements, documents, team and gaps, what is waiting on you, and a coverage grid of pillars by role.
+- **Your decisions**: design documents that passed team review and wait for the product owner.
+- **Pillars** and **Team**: each pillar with the requirements that trace to it, and the reporting structure. Every role has a page with its mission, review questions, owned requirements, documents and open gaps.
+- **Requirements**: a searchable, filterable list grouped by pillar, owner or status, with a detail pane showing acceptance criteria, ownership, traces, design documents, work, verification and open gaps.
+- **Documents**: cards with thumbnails and a full reading page. Markdown renders with tables and embedded project images, image files open directly, and tool sessions show their preview image. Raw HTML in documents is shown as text, and only image files inside the project are served.
+- **Work and decisions** and **Guide**: work items, conflict decisions and waivers, and open gaps grouped by the role expected to act. Routine info gaps are hidden by default.
+
+Every requirement, role, pillar and document links to the others, and each page has its own address, such as `#/requirement/eva`. Press `/` to search.
+
+## Commands
+
+Send JSON commands or arrays to `atk-agents-cli --project DIR --session ID` through stdin, `--command JSON` or `--file FILE`. A batch saves only when every command succeeds. Use `--mcp` for stdio MCP and `--commands` for the machine-readable catalog.
+
+| Command | Purpose |
+| --- | --- |
+| `create_team` | Start a team with `name` and optional `summary`. The agent asks what the team does and proposes roles for you to confirm. |
+| `set_project` | Change `name`, `summary`, `phase` or `ceremony` (`light`, `standard`, `strict`, or `phase` to follow the phase default). Lighter ceremony lets owners accept could and should requirements and approves designs without must-have coverage by team review alone. |
+| `set_pillar`, `remove_pillar` | Add, replace or remove a pillar by `id`. |
+| `set_role`, `remove_role` | Add or replace a complete `role`, or remove an unreferenced one. |
+| `propose_requirements` | Propose requirements `by` a role. Each has `id`, `statement`, `owner`, and optional `pillar`, `parent`, `priority`, `topics`, `acceptance`, `depends_on`, `conflicts_with`, `rationale` and `origin`. |
+| `update_requirement` | Apply `changes` to a requirement, acting `by` a role with authority over its owner. Changing a verified requirement's statement or acceptance resets it to accepted. |
+| `decide_requirement` | Accept or reject a proposal. The proposer cannot rule on its own proposal. |
+| `decide` | Record a decision that `resolves` conflicting requirements, optionally rejecting some. Only a role with authority over every owner can decide. |
+| `create_goal`, `close_goal` | Start a goal of a template kind, such as `world-concept` or `character-concept`, or `custom`, and close it when every deliverable is accepted. Its gaps list each deliverable with its responsible role and method. |
+| `assign_work` | Assign a task to a role, optionally for a goal's `deliverable`, with extra `depends_on` work, and return its brief. Deliverables can only go to their owner or contributors. Dependency cycles are refused. |
+| `schedule` | Group open work into waves that can run in parallel, from each deliverable's `after` list and explicit `depends_on`, and list blocked work with what it waits for. |
+| `submit_work`, `review_work` | Submit work with evidence, then accept it or send it back. The maker cannot review it. |
+| `verify` | Record a pass or fail with evidence. Roles that delivered the work cannot verify it. |
+| `link_document`, `unlink_document` | Register a document by `id` with its `owner`, `kind` (file, url, or an ATK tool session), `location` and the requirements it `covers`. Its `purpose` is `design` by default, which needs review and approval; `canon` for binding facts that every brief includes; or `reference` for inspiration and supporting material. Changing the location, coverage or purpose returns it to draft. |
+| `review_document` | A role other than the owner accepts or rejects a document. |
+| `approve_document` | The product owner, the user, accepts or sends back a reviewed document. Approval records the covered requirements and file content, so later changes mark it stale. |
+| `propose_lesson`, `decide_lesson`, `retire_lesson` | Capture what a role should do differently after a send-back or failed check, have a role with authority accept it, and retire it when it stops being true. Accepted lessons go into matching briefs and agent files. |
+| `digest` | Summarise what was decided without the product owner: designs approved by team review, requirements accepted by their owners and lessons accepted automatically, with process steps against outputs for a goal. |
+| `write_playbook`, `decide_playbook` | Distil a role's lessons for a method into at most 8 short lines. Briefs carry playbooks instead of the full lessons, which stay in the log with their reasons. |
+| `export_team` | Write a portable team package with roles, review questions, goal kinds, recipes and portable lessons. Start a new project from it with `create_team` and `package`. |
+| `waive`, `unwaive` | Record or remove a reasoned exception for one gap. |
+| `export_agents` | Write agent files for every role, remove files for deleted roles, and maintain the marked atk-agents section in the project's `CLAUDE.md` and `AGENTS.md`. Files or sections edited outside the tool are not replaced without `"overwrite":true`. |
+| `status`, `inspect`, `brief`, `render_agent`, `rules`, `help` | Read gaps; the whole team, or one `requirement`, `work` item, `document`, `role` or `goal` with its related items; a brief (by `role`, or by `work` item); one agent file; the rules, goal kinds and method recipes; or help, where a command name as `topic` returns its fields and an example. |
+
+Teams are saved under `.team/sessions/ID/document.json`.
+
+## License
+
+[MIT](LICENSE)
