@@ -457,7 +457,7 @@ fn command_actor(command: &Command, document: Option<&Document>) -> Option<Strin
 }
 
 fn missing_team_gaps(session: &str) -> Value {
-    let message = format!("Session '{session}' has no team. Ask what the team does, then send create_team with a project name and summary.");
+    let message = format!("Session '{session}' has no team. Check the project path and session ID. When starting a fresh team, use the user's brief to send create_team with a name and summary. Ask about material details that are still missing.");
     json!({"open":1,"blocking":1,"warnings":0,"next":[{"rule":"team.missing","target":"team","severity":"blocking","ask":"define","message":message,"submit":"create_team"}]})
 }
 
@@ -772,14 +772,12 @@ fn help_reply(topic: Option<&str>) -> Value {
     match topic {
         Some("command-api") => command_catalog(),
         Some("workflow") => json!([
-            "Ask what the team delivers, who it serves, and which decisions need the user’s approval. Send create_team with a name and summary, then propose roles and reporting lines for the user to confirm.",
-            "Act on the gaps in each reply, highest severity first. Each gap names the rule, the actor role, what to submit and the context needed.",
-            "Derive pillars, roles and requirements yourself. The tool checks structure and authority; it does not write content.",
-            "Roles propose requirements; a different accountable role rules on them.",
-            "Turn a request into a goal with create_goal. Its gaps list the deliverables, each with an owning role and a method. assign_work with goal and deliverable set; the reply's brief combines the role's expertise, canon facts, requirements and the method's recipe.",
-            "Produce each work item from brief with work set. submit_work with evidence, review_work by a manager, verify by a role that did not do the work, then close_goal.",
+            "Start with status in the project’s named session. For a fresh team, use the user’s brief to send create_team with a name and summary. Ask about material details that are still missing.",
+            "Use the relevant gaps and project summary to derive pillars, roles and requirements. Follow the live ceremony and approver for requirement decisions.",
+            "Resume a matching open work item with brief and work set. Use assign_work for new work and create_goal for requests with multiple deliverables. On custom goals, set goal on each work item and omit deliverable.",
+            "Use the OS temporary directory for disposable validation. Submit work with evidence and link useful outputs. Review and verify through the accountable roles, then record decisions and follow-up work before closing the goal.",
             "Link design documents with link_document. A role other than the author reviews them with review_document. Only the user, as product owner, decides with approve_document.",
-            "export_agents writes .claude/agents/*.md and .codex/agents/*.toml from the roles."
+            "export_agents writes role agents and adds the team session and workflow to AGENTS.md and CLAUDE.md."
         ]),
         _ => json!({"commands":command_names(),"topics":["workflow","command-api","<any command name> for its fields and an example"]}),
     }

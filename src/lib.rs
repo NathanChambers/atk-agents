@@ -1857,7 +1857,12 @@ impl Document {
             return Err(format!("'{by}' has no authority over '{}', who leads this goal", goal.by).into());
         }
 
-        let unfinished: Vec<_> = self.work.iter().filter(|item| item.goal.as_deref() == Some(id) && item.status != WorkStatus::Accepted).map(|item| item.id.clone()).collect();
+        let mut planned = self.work.iter().filter(|item| item.goal.as_deref() == Some(id)).peekable();
+        if goal.kind == "custom" && planned.peek().is_none() {
+            return Err(format!("Goal '{id}' has no assigned work").into());
+        }
+
+        let unfinished: Vec<_> = planned.filter(|item| item.status != WorkStatus::Accepted).map(|item| item.id.clone()).collect();
         if unfinished.is_empty() == false {
             return Err(format!("Goal '{id}' still has unaccepted work: {}", unfinished.join(", ")).into());
         }

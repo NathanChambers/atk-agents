@@ -123,7 +123,7 @@ fn role_gaps(document: &Document, template: &Template, finder: &mut Finder) {
     }
 
     if document.roles.is_empty() && template.roles.is_empty() {
-        let message = "Propose roles from the project summary and confirm them with the user. Add one accountable lead, then add the roles that report to them.".to_owned();
+        let message = "Derive a small team from the project summary. Add one accountable lead and the roles that report to them. Ask the user about ownership choices that materially affect the work.".to_owned();
         finder.add("roles.root", "roles".into(), lead.clone(), Severity::Blocking, "define", "set_role", message, json!({"summary":document.project.summary}));
     }
 
@@ -577,7 +577,7 @@ fn complete_gap(goal: &crate::Goal, work: &[&crate::WorkItem], planned_all: bool
 
 fn work_gaps(document: &Document, finder: &mut Finder) {
     for item in document.work.iter().filter(|item| item.status == WorkStatus::Open) {
-        let method = item.method.as_deref().unwrap_or("document");
+        let method = item.method.as_deref();
         let blockers = document.blockers(item);
         if blockers.is_empty() == false {
             let message = format!("'{}' waits for {}. Start it once those are accepted.", item.task, blockers.join(", "));
@@ -585,7 +585,8 @@ fn work_gaps(document: &Document, finder: &mut Finder) {
             continue;
         }
 
-        let message = format!("'{}' is assigned and open. Get its brief with brief and \"work\":\"{}\", produce it with the {method} recipe, then submit_work with evidence.", item.task, item.id);
+        let recipe = method.map(|method| format!(" with the {method} recipe")).unwrap_or_default();
+        let message = format!("'{}' is assigned and open. Get its brief with brief and \"work\":\"{}\", complete the assigned task{recipe}, then submit_work with evidence.", item.task, item.id);
         finder.add("work.open", format!("work:{}", item.id), item.role.clone(), Severity::Info, "produce", "brief", message, json!({"work":item.id,"goal":item.goal,"deliverable":item.deliverable,"method":method}));
     }
 

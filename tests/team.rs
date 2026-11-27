@@ -308,8 +308,13 @@ fn export_maintains_a_workspace_section_without_touching_other_text() {
     assert!(claude.contains("session `knell`") && claude.contains("create_goal"), "{claude}");
     let agents = fs::read_to_string(root.join("AGENTS.md")).unwrap();
     assert!(agents.contains("<!-- atk-agents:end -->"));
+    assert!(agents.contains(r#"{"command":"status"}"#), "{agents}");
+    assert!(agents.contains("Resume matching open work"), "{agents}");
+    assert!(agents.contains("requests with multiple deliverables"), "{agents}");
+    assert!(agents.contains("OS temporary directory"), "{agents}");
+    assert!(agents.contains("link usable outputs"), "{agents}");
 
-    let edited = claude.replace("Start every task", "Maybe start");
+    let edited = claude.replace("For work this team owns", "Maybe start");
     fs::write(root.join("CLAUDE.md"), format!("{edited}More notes.\n")).unwrap();
     request(&root, json!({"command":"set_project","phase":"pre-production"}), true);
     let blocked = request(&root, json!({"command":"export_agents"}), false);
@@ -355,6 +360,10 @@ fn schedule_orders_work_into_parallel_waves_and_refuses_cycles() {
 fn work_items_record_progress_and_their_outputs() {
     let root = fresh_project("progress");
     build_team(&root);
+    request(&root, json!({"command":"create_goal","id":"empty","kind":"custom","statement":"Prepare a release","by":"creative-director"}), true);
+    let premature = request(&root, json!({"command":"close_goal","id":"empty","by":"creative-director"}), false);
+    assert!(premature["error"].as_str().unwrap().contains("no assigned work"));
+
     request(&root, json!({"command":"assign_work","id":"sketch","role":"art-director","task":"Sketch the bell"}), true);
     request(&root, json!({"command":"log_work","id":"sketch","note":"Started thumbnails"}), true);
     request(&root, json!({"command":"log_work","id":"sketch","note":"  "}), false);
@@ -372,7 +381,10 @@ fn work_items_record_progress_and_their_outputs() {
     assert_eq!(bell["work"], "sketch");
 
     let brief = request(&root, json!({"command":"brief","work":"sketch"}), true);
-    assert!(brief["result"]["brief"].as_str().unwrap().contains("log_work"));
+    let brief = brief["result"]["brief"].as_str().unwrap();
+    assert!(brief.contains("log_work"));
+    assert!(brief.contains(r#""purpose":"reference""#));
+    assert!(!brief.contains("How to produce it: Design document"));
 }
 
 #[test]

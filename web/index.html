@@ -27,6 +27,7 @@ h1 { font-size: 22px; margin: 0 0 4px } h2 { font-size: 15px; margin: 0 0 10px }
 .side { display: flex; flex-direction: column; gap: 14px; padding: 16px 12px; background: #161920; border-right: 1px solid var(--line); overflow: auto }
 .brand { padding: 0 8px } .brand strong { display: block; font-size: 16px } .brand span { color: var(--muted); font-size: 12px }
 .nav { display: grid; gap: 2px }
+.nav-label { padding: 12px 10px 4px; color: var(--muted); font-size: 11px; font-weight: 600 }
 .nav a { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px; color: var(--muted) }
 .nav a:hover { background: var(--panel); color: var(--text) }
 .nav a.active { background: var(--raised); color: var(--text); box-shadow: inset 3px 0 0 var(--accent) }
@@ -35,8 +36,10 @@ h1 { font-size: 22px; margin: 0 0 4px } h2 { font-size: 15px; margin: 0 0 10px }
 .side-foot { margin-top: auto; display: grid; gap: 6px; font-size: 12px; color: var(--faint); padding: 0 6px }
 .side-foot select { width: 100% }
 
-.main { display: flex; flex-direction: column; min-width: 0; overflow: hidden }
-.top { display: flex; align-items: center; gap: 12px; padding: 10px 24px; border-bottom: 1px solid var(--line) }
+.main { --page-width: 1280px; display: flex; flex-direction: column; min-width: 0; overflow: hidden }
+.main.wide-page { --page-width: 1480px }
+.top { padding: 10px 24px; border-bottom: 1px solid var(--line) }
+.top-inner { display: flex; align-items: center; gap: 12px; max-width: var(--page-width); margin-inline: auto }
 .crumbs { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .crumbs a:hover { color: var(--text) } .crumbs b { color: var(--text); font-weight: 600 }
 .search { position: relative; margin-left: auto; width: min(360px, 40vw) }
@@ -46,7 +49,31 @@ h1 { font-size: 22px; margin: 0 0 4px } h2 { font-size: 15px; margin: 0 0 10px }
 .results a { display: block; padding: 7px 10px; border-radius: 5px } .results a:hover, .results a.selected { background: var(--hover) }
 .results small { color: var(--faint); margin-right: 6px; text-transform: uppercase; font-size: 10px; letter-spacing: .05em }
 .content { flex: 1; overflow: auto; padding: 22px 24px 40px }
-.page { max-width: 1280px }
+.page { max-width: var(--page-width); margin-inline: auto }
+.page-intro { margin: 4px 0 18px; color: var(--muted) }
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; margin-bottom: 10px }
+.section-head h2 { margin: 0 }
+.view-switch { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 18px; border-bottom: 1px solid var(--line) }
+.view-switch a { padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--muted) }
+.view-switch a[aria-current] { border-color: var(--accent); color: var(--text) }
+.view-switch a:hover { color: var(--text) }
+.compact-list { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden }
+.browse-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 11px 14px; background: var(--panel) }
+a.browse-row:hover { background: var(--raised) }
+.browse-row small { display: block; color: var(--muted); margin-top: 3px }
+.browse-row .row-title { color: var(--text); overflow-wrap: anywhere }
+.browse-row .row-visual { width: 64px; height: 46px; flex: none; object-fit: contain; background: var(--bg); border-radius: 5px }
+.browse-row .row-metadata { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; align-items: center }
+.team-row .team-relationship { font-size: 12px }
+.review-summary { border-left: 3px solid var(--accent); margin-bottom: 18px }
+.review-summary p, .review-summary ul { max-width: 88ch }
+.review-summary ul { padding-left: 20px }
+.review-summary li + li { margin-top: 6px }
+.review-instruction { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line) }
+.document-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 }
+.document-tools input { flex: 1; min-width: min(210px, 100%) }
+.document-tools select { max-width: 100% }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
 
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; border: 1px solid currentColor; white-space: nowrap; line-height: 18px }
 .tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; background: var(--line); color: var(--muted); white-space: nowrap }
@@ -68,9 +95,7 @@ h1 { font-size: 22px; margin: 0 0 4px } h2 { font-size: 15px; margin: 0 0 10px }
 .wrap { flex-wrap: wrap } .grow { flex: 1; min-width: 0 } .gap-s { gap: 6px }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; align-items: start }
-.summary { color: var(--muted); max-width: 80ch; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
-.summary.open { display: block }
+.project-summary { color: var(--muted); max-width: 80ch; white-space: pre-wrap }
 .phases { display: flex; gap: 0; margin-top: 16px }
 .phase { flex: 1; padding: 10px 12px; border: 1px solid var(--line); background: var(--panel); min-width: 0 }
 .phase:first-child { border-radius: 8px 0 0 8px } .phase:last-child { border-radius: 0 8px 8px 0 } .phase + .phase { border-left: 0 }
@@ -79,7 +104,6 @@ h1 { font-size: 22px; margin: 0 0 4px } h2 { font-size: 15px; margin: 0 0 10px }
 .phase.done b::after { content: " ✓"; color: var(--verified) }
 .bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); margin: 10px 0 8px }
 .bar span { display: block }
-.stat b { font-size: 26px; display: block; line-height: 1.1 }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted) }
 .legend span { display: inline-flex; align-items: center; gap: 5px }
 
@@ -108,13 +132,6 @@ a.item:hover { background: #262b34 } a.item.selected { background: var(--raised)
 .criteria .tag { width: 58px; text-align: center; flex: none }
 .subhead { margin: 18px 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em }
 
-.org ul { list-style: none; margin: 0; padding-left: 26px; position: relative }
-.org > ul { padding-left: 0 }
-.org li { position: relative; margin: 8px 0 }
-.org ul ul li::before { content: ""; position: absolute; left: -16px; top: -8px; bottom: 50%; width: 14px; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); border-bottom-left-radius: 6px }
-.org .card { display: flex; gap: 14px; align-items: center; padding: 10px 14px; max-width: 760px }
-.org .card p { margin: 2px 0 0; font-size: 12.5px }
-
 .doc-card { display: flex; flex-direction: column; padding: 0; overflow: hidden }
 .thumb { height: 140px; background: #171a20 center / contain no-repeat; border-bottom: 1px solid var(--line); display: grid; place-items: center; color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: .08em }
 .doc-card .body { padding: 12px 14px; display: grid; gap: 6px }
@@ -131,6 +148,7 @@ a.item:hover { background: #262b34 } a.item.selected { background: var(--raised)
 .more { background: none; border: 0; padding: 0; color: var(--accent); font-size: 12px }
 
 .markdown { line-height: 1.65; max-width: 78ch }
+#doc-body .markdown { margin-inline: auto }
 .markdown h1 { font-size: 24px; margin: 4px 0 12px } .markdown h2 { font-size: 18px; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line) } .markdown h3 { font-size: 15px; margin: 20px 0 6px; color: var(--text); text-transform: none; letter-spacing: 0 }
 .markdown p, .markdown ul, .markdown ol { margin: 8px 0 } .markdown li { margin: 3px 0 }
 .markdown code { background: var(--raised); padding: 1px 5px; border-radius: 4px }
@@ -164,11 +182,17 @@ figure.audio details img { margin: 6px 0 0 }
 .empty { padding: 26px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 10px }
 table.plain { width: 100%; border-collapse: collapse; font-size: 13px } table.plain th, table.plain td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top } table.plain th { color: var(--muted); font-weight: 500; font-size: 12px }
 
-@media (max-width: 1100px) { .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) } .split, .reader { grid-template-columns: 1fr } .split > .detail, .reader .meta { position: static } }
+@media (max-width: 1100px) { .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) } .split, .reader { grid-template-columns: 1fr } .split > .detail, .reader .meta { position: static } .split.has-detail > .detail { grid-row: 1 } }
 @media (max-width: 800px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) }
   .side { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line) }
-  .nav { display: flex; flex-wrap: wrap } .side-foot { margin: 0 } .cols-2, .cols-3 { grid-template-columns: 1fr } .hero { grid-template-columns: 1fr }
+  .nav { display: flex; width: 100%; order: 1; overflow-x: auto; padding-bottom: 2px } .nav a { flex: none } .nav-label { display: none }
+  .side-foot { margin: 0 0 0 auto } .side-foot label, .side-foot #revision { display: none }
+  .cols-2, .cols-3 { grid-template-columns: 1fr }
+  .top, .content { padding-left: 14px; padding-right: 14px }
+  .browse-row { flex-wrap: wrap }
+  .browse-row .row-metadata { justify-content: flex-start }
+  .team-row .team-relationship { flex-basis: 100%; padding-left: 44px }
 }
 </style>
 <div class="app">
@@ -177,16 +201,18 @@ table.plain { width: 100%; border-collapse: collapse; font-size: 13px } table.pl
     <nav class="nav" id="nav" aria-label="Sections"></nav>
     <div class="side-foot">
       <label for="session">Team session</label>
-      <select id="session"></select>
+      <select id="session" aria-label="Team session"></select>
       <span id="revision"></span>
     </div>
   </aside>
   <div class="main">
     <div class="top">
-      <div class="crumbs" id="crumbs"></div>
-      <div class="search">
-        <input id="search" type="search" placeholder="Search requirements, documents, roles  ( / )" autocomplete="off" aria-label="Search">
-        <div class="results" id="results" hidden></div>
+      <div class="top-inner">
+        <div class="crumbs" id="crumbs"></div>
+        <div class="search">
+          <input id="search" type="search" placeholder="Search project  ( / )" autocomplete="off" aria-label="Search project">
+          <div class="results" id="results" hidden></div>
+        </div>
       </div>
     </div>
     <div class="content" id="content"></div>
@@ -212,8 +238,9 @@ let events = null;
 const ui = {
   filters: { q: '', status: 'live', owner: '', pillar: '', priority: '', group: 'pillar' },
   docFilter: 'all',
+  docQuery: '',
+  docView: 'list',
   guide: { blocking: true, warning: true, info: false },
-  summaryOpen: false,
   docCache: new Map(),
 };
 
@@ -248,7 +275,8 @@ function buildIndex() {
 const live = (requirement) => requirement.status !== 'rejected';
 const openGoals = () => (state.document.goals || []).filter((goal) => goal.status === 'open');
 const ownerDecisions = () => state.gaps.filter((gap) => gap.actor === 'product-owner');
-const attentionGaps = () => state.gaps.filter((gap) => gap.severity !== 'info');
+const attentionGaps = () => state.gaps.filter((gap) => gap.actor !== 'product-owner' && gap.severity !== 'info');
+const CHECK_LABELS = { blocking: 'Blocking', warning: 'Needs attention', info: 'Routine' };
 const assetUrl = (path) => `/api/asset?path=${encodeURIComponent(path)}`;
 const isImage = (path) => /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
 const thumbnail = (d) => d.preview ? assetUrl(d.preview) : (d.kind === 'file' && isImage(d.location) ? assetUrl(d.location) : '');
@@ -283,6 +311,15 @@ function targetLink(target) {
   if (kind === 'document') { const d = state.document.documents.find((x) => x.id === id); return d ? docLink(d) : esc(target); }
   if (kind === 'role') return index.roles.has(id) ? roleChip(id) : `<span class="mono">${esc(id)}</span>`;
   if (kind === 'pillar') return pillarLink(id);
+  if (kind === 'goal') {
+    const goalId = id.split('/')[0];
+    const goal = (state.document.goals || []).find((entry) => entry.id === goalId);
+    return goal ? `<a class="link" href="#/goal/${esc(goalId)}">${esc(goal.statement)}</a>` : esc(target);
+  }
+  if (kind === 'work') {
+    const work = state.document.work.find((item) => item.id === id);
+    return work ? workLink(work) : esc(target);
+  }
   if (kind === 'conflict') return id.split('+').map(reqLink).join(' vs ');
   return `<span class="mono faint">${esc(target)}</span>`;
 }
@@ -294,9 +331,9 @@ function gapMessage(gap) {
 
 function gapCard(gap, showActor = true) {
   return `<div class="gap ${esc(gap.severity)}">
-    <div class="row wrap gap-s"><span class="chip v-${esc(gap.severity)}">${esc(gap.severity)}</span>${targetLink(gap.target)}${showActor ? `<span class="grow"></span>${gap.actor === 'product-owner' ? '<span class="chip" style="color:var(--accent)">you</span>' : roleChip(gap.actor)}` : ''}</div>
+    <div class="row wrap gap-s"><span class="chip v-${esc(gap.severity)}">${esc(CHECK_LABELS[gap.severity] || gap.severity)}</span>${targetLink(gap.target)}${showActor ? `<span class="grow"></span>${gap.actor === 'product-owner' ? '<span class="chip" style="color:var(--accent)">you</span>' : roleChip(gap.actor)}` : ''}</div>
     <div>${esc(gapMessage(gap))}</div>
-    <details><summary>Why and how</summary><p>${esc(gap.principle)}</p><p class="mono">${esc(gap.rule)} · ${esc(gap.ask)} → ${esc(gap.submit)}</p></details>
+    <details><summary>Technical details</summary><p>${esc(gap.principle)}</p><p class="mono">${esc(gap.rule)} · ${esc(gap.ask)} → ${esc(gap.submit)}</p></details>
   </div>`;
 }
 
@@ -330,32 +367,45 @@ function parseRoute() {
 }
 
 const NAV = [
-  ['overview', 'Overview'], ['decisions', 'Your decisions'], ['work', 'Goals and work'], ['pillars', 'Pillars'], ['team', 'Team'],
-  ['requirements', 'Requirements'], ['documents', 'Documents'], ['guide', 'Guide'],
+  ['overview', 'Overview'], ['decisions', 'Review'], ['work', 'Work'], ['documents', 'Documents'],
+  ['project', 'Project'], ['requirements', 'Requirements'], ['pillars', 'Pillars'], ['team', 'Team'], ['guide', 'Team checks'],
 ];
-const SECTION_OF = { requirement: 'requirements', role: 'team', pillar: 'pillars', document: 'documents' };
+const SECTION_OF = { requirement: 'requirements', role: 'team', pillar: 'pillars', document: 'documents', goal: 'work' };
 const workLink = (item) => `<a class="link" href="#/work/${esc(item.id)}">${esc(item.task)}</a>`;
 const when = (seconds) => new Date(seconds * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function workState(item) {
   const blocked = (index.gapsByTarget.get(`work:${item.id}`) || []).find((gap) => gap.rule === 'work.blocked');
-  if (item.status !== 'open') return { status: item.status, blockers: [] };
-  if (blocked) return { status: 'blocked', blockers: blocked.context.blocked_by || [] };
-  return { status: item.log && item.log.length ? 'in progress' : 'ready', blockers: [] };
+  if (item.status === 'accepted') return { status: 'accepted', label: 'Accepted by team', blockers: [] };
+  if (item.status === 'submitted') return { status: 'submitted', label: 'Awaiting team review', blockers: [] };
+  if (blocked) return { status: 'blocked', label: 'Waiting on dependencies', blockers: blocked.context.blocked_by || [] };
+  if (item.reviewed_by) return { status: 'in-progress', label: 'Changes requested', blockers: [] };
+  if (item.log?.length) return { status: 'in-progress', label: 'In progress', blockers: [] };
+  return { status: 'ready', label: 'Ready to start', blockers: [] };
+}
+
+function workStatusChip({ status, label }) {
+  return `<span class="chip s-${esc(status)}">${esc(label)}</span>`;
+}
+
+function goalStatusChip(goal) {
+  if (goal.status === 'closed') return workStatusChip({ status: 'closed', label: 'Completed goal' });
+  const complete = (index.gapsByTarget.get(`goal:${goal.id}`) || []).some((gap) => gap.rule === 'goal.complete');
+  if (complete) return workStatusChip({ status: 'ready', label: 'Ready to close' });
+  return workStatusChip({ status: 'open', label: 'Active goal' });
 }
 
 function renderNav(route) {
   const doc = state.document;
   const counts = {
     decisions: [ownerDecisions().length, ownerDecisions().length > 0],
-    pillars: [doc.pillars.length], team: [doc.roles.length], requirements: [doc.requirements.filter(live).length],
-    documents: [doc.documents.length], work: [openGoals().length + doc.work.filter((w) => w.status !== 'accepted').length], guide: [attentionGaps().length, state.gaps.some((g) => g.severity === 'blocking')],
+    work: [openGoals().length + doc.work.filter((w) => w.status !== 'accepted' && !w.goal).length],
   };
   const section = SECTION_OF[route.page] || route.page;
   $('#nav').innerHTML = NAV.map(([page, label]) => {
     const [count, alert] = counts[page] || [];
     const badge = count ? `<span class="count${alert ? ' alert' : ''}">${count}</span>` : '';
-    return `<a href="#/${page}" class="${section === page ? 'active' : ''}">${esc(label)}${badge}</a>`;
+    return `${page === 'project' ? '<span class="nav-label">Project details</span>' : ''}<a href="#/${page}"${section === page ? ' class="active" aria-current="page"' : ''}>${esc(label)}${badge}</a>`;
   }).join('');
   $('#brand-name').textContent = doc.project.name;
   const phase = state.template.phases.find((p) => p.id === doc.project.phase);
@@ -371,45 +421,66 @@ function crumbs(route) {
   let name = route.id;
   if (route.page === 'role') name = index.roles.get(route.id)?.title || route.id;
   if (route.page === 'document') name = state.document.documents.find((d) => d.id === route.id)?.title || route.id;
-  if (route.page === 'work') name = state.document.work.find((w) => w.id === route.id)?.task || route.id;
+  if (route.page === 'goal') name = (state.document.goals || []).find((g) => g.id === route.id)?.statement || route.id;
+  if (route.page === 'work') {
+    const item = state.document.work.find((w) => w.id === route.id);
+    const goal = item?.goal && (state.document.goals || []).find((g) => g.id === item.goal);
+    name = item?.task || route.id;
+    if (goal) return `<a href="#/work">Work</a> / <a href="#/goal/${esc(goal.id)}" title="${esc(goal.statement)}">Goal</a> / <b>${esc(name)}</b>`;
+  }
   return `<a href="#/${section}">${esc(label)}</a> / <b>${esc(name)}</b>`;
 }
 
 // ---------------------------------------------------------------- Pages
 
+function viewSwitch(label, entries, current) {
+  return `<nav class="view-switch" aria-label="${esc(label)}">${entries.map(([id, title, href]) =>
+    `<a href="${esc(href)}"${id === current ? ' aria-current="page"' : ''}>${esc(title)}</a>`
+  ).join('')}</nav>`;
+}
+
 function overviewPage() {
   const doc = state.document;
-  const template = state.template;
-  const current = template.phases.findIndex((p) => p.id === doc.project.phase);
-  const liveRequirements = doc.requirements.filter(live);
-  const covered = (topic) => liveRequirements.some((r) => r.topics.includes(topic.id));
-  const phases = template.phases.map((phase, position) => {
-    const done = phase.topics.filter(covered).length;
-    const detail = position <= current ? `${done} of ${phase.topics.length} topics covered` : `${phase.topics.length} topics`;
-    return `<div class="phase ${position === current ? 'current' : position < current ? 'done' : ''}" title="${esc(phase.goal)}"><b>${esc(phase.title)}</b><span>${esc(detail)}</span></div>`;
-  }).join('');
-  const designs = doc.documents.filter((d) => !isReference(d));
-  const docCounts = ['approved', 'reviewed', 'draft'].map((s) => [s, designs.filter((d) => d.status === s).length]).concat([['reference', doc.documents.length - designs.length]]);
-  const severity = (s) => state.gaps.filter((g) => g.severity === s).length;
   const decisions = ownerDecisions();
+  const goals = openGoals();
+  const activeWork = doc.work.filter((item) => item.status !== 'accepted' && !item.goal);
+
   return `<div class="page">
-    <div class="hero">
-      <div><h1>${esc(doc.project.name)}</h1>
-        <div class="summary ${ui.summaryOpen ? 'open' : ''}" id="summary">${esc(doc.project.summary || 'No concept summary yet.')}</div>
-        <button class="more" id="summary-toggle">${ui.summaryOpen ? 'Show less' : 'Show more'}</button></div>
-    </div>
-    <div class="phases">${phases}</div>
-    <div class="grid cols-4 section">
-      <a class="card link stat" href="#/requirements"><h3>Requirements</h3><b>${liveRequirements.length}</b>${statusBar(liveRequirements)}</a>
-      <a class="card link stat" href="#/documents"><h3>Documents</h3><b>${doc.documents.length}</b><div class="legend" style="margin-top:10px">${docCounts.map(([s, n]) => `<span>${s === 'reference' ? '<span class="dot" style="background:var(--muted)"></span>' : dotFor(s)}${n} ${s}</span>`).join('')}</div></a>
-      <a class="card link stat" href="#/team"><h3>Team</h3><b>${doc.roles.length}</b><div class="legend" style="margin-top:10px"><span>${doc.pillars.length} pillars</span><span>${doc.work.length} work items</span></div></a>
-      <a class="card link stat" href="#/guide"><h3>Open gaps</h3><b>${severity('blocking') + severity('warning')}</b><div class="legend" style="margin-top:10px"><span class="v-blocking">${severity('blocking')} blocking</span><span class="v-warning">${severity('warning')} warnings</span><span class="v-info">${severity('info')} info</span></div></a>
-    </div>
-    ${openGoals().length ? `<div class="section"><h2>Active goals</h2><div class="grid">${openGoals().map(goalCard).join('')}</div></div>` : ''}
-    <div class="grid cols-2 section">
-      <div><h2>Waiting on you</h2>${decisions.length ? `<div class="grid">${decisions.map((gap) => decisionCard(gap)).join('')}</div>` : '<div class="empty">Nothing is waiting for your decision.</div>'}</div>
-      <div><h2>Coverage: pillars by role</h2><div class="card" style="overflow-x:auto">${coverageMatrix()}</div><p class="faint" style="font-size:12px">Live requirements that trace to each pillar, directly or through a parent. Click a cell to list them.</p></div>
-    </div>
+    <h1>${esc(doc.project.name)}</h1>
+    <section class="section" id="overview-review">
+      <div class="section-head"><h2>Your review</h2><a class="link" href="#/decisions">Open review</a></div>
+      ${decisions.length ? `<div class="compact-list">${decisions.slice(0, 3).map(decisionCard).join('')}</div>${decisions.length > 3 ? `<p><a class="link" href="#/decisions">See all ${decisions.length} waiting for your decision</a></p>` : ''}` : '<div class="empty">Nothing is waiting for your decision.</div>'}
+    </section>
+    <section class="section" id="overview-work">
+      <div class="section-head"><h2>Active work</h2><a class="link" href="#/work">Browse goals and assignments</a></div>
+      ${goals.length || activeWork.length ? `<div class="compact-list">${goals.map(goalSummary).join('')}${activeWork.slice(0, 5).map(workRow).join('')}</div>` : '<div class="empty">No active goals or assignments.</div>'}
+    </section>
+  </div>`;
+}
+
+function projectPage() {
+  const doc = state.document;
+  const template = state.template;
+  const liveRequirements = doc.requirements.filter(live);
+  const currentPhase = template.phases.findIndex((phase) => phase.id === doc.project.phase);
+  const phases = template.phases.map((phase, position) => {
+    const covered = phase.topics.filter((topic) => liveRequirements.some((r) => r.topics.includes(topic.id))).length;
+    const detail = phase.topics.length ? `<span>${covered} of ${phase.topics.length} topics covered</span>` : '';
+    return `<div class="phase ${position === currentPhase ? 'current' : position < currentPhase ? 'done' : ''}" title="${esc(phase.goal)}"><b>${esc(phase.title)}</b>${detail}</div>`;
+  }).join('');
+
+  return `<div class="page">
+    <h1>Project</h1>
+    ${doc.project.summary ? `<section class="section"><h2>About ${esc(doc.project.name)}</h2><p class="project-summary">${esc(doc.project.summary)}</p></section>` : ''}
+    <section class="section"><h2>Project progress</h2><div class="phases">${phases}</div>
+      <div class="grid cols-4 section">
+        <a class="card link" href="#/requirements"><h2>${plural(liveRequirements.length, 'requirement')}</h2>${statusBar(liveRequirements)}</a>
+        <a class="card link" href="#/documents"><h2>${plural(doc.documents.length, 'document')}</h2></a>
+        <a class="card link" href="#/team"><h2>${plural(doc.roles.length, 'role')}</h2></a>
+        <a class="card link" href="#/guide"><h2>${plural(attentionGaps().length, 'team check needing attention', 'team checks needing attention')}</h2></a>
+      </div>
+    </section>
+    <section class="section"><h2>Requirements by pillar and role</h2><div class="card" style="overflow-x:auto">${coverageMatrix()}</div></section>
   </div>`;
 }
 
@@ -429,31 +500,38 @@ function coverageMatrix() {
 
 function decisionCard(gap) {
   const id = gap.target.slice(9);
-  const d = state.document.documents.find((x) => x.id === id);
-  if (!d) return gapCard(gap);
-  const thumb = thumbnail(d);
-  const lastReview = d.reviews[d.reviews.length - 1];
-  return `<a class="card link row" href="#/document/${esc(d.id)}" style="align-items:flex-start">
-    ${thumb ? `<span class="thumb" style="width:96px;height:64px;flex:none;border-radius:6px;background-image:url('${esc(thumb)}')"></span>` : ''}
-    <span class="grow"><b>${esc(d.title)}</b><br><span class="muted" style="font-size:12.5px">${esc(d.summary || d.location)}</span>
-    ${lastReview ? `<br><span class="faint" style="font-size:12px">Reviewed by ${esc(index.roles.get(lastReview.by)?.title || lastReview.by)}</span>` : ''}</span>
-    ${statusChip(d.status)}</a>`;
+  const doc = state.document.documents.find((entry) => entry.id === id);
+  if (!doc) return gapCard(gap);
+  return documentRow(doc);
 }
 
-function decisionsPage() {
+function decisionsPage(route) {
   const doc = state.document;
-  const decisions = ownerDecisions();
-  const autoDocs = doc.documents.filter((d) => d.auto_approved);
-  const autoLessons = (doc.lessons || []).filter((lesson) => (lesson.ruling_note || '').startsWith('Accepted automatically'));
-  const ownerAccepted = doc.requirements.filter((r) => (r.ruling_note || '').startsWith('Accepted by its owner'));
+  const waiting = ownerDecisions();
+  const view = route.params.get('view') === 'history' ? 'history' : 'pending';
+  const tabs = viewSwitch('Review views', [
+    ['pending', waiting.length ? `Waiting for you (${waiting.length})` : 'Waiting for you', '#/decisions'],
+    ['history', 'Decision history', '#/decisions?view=history'],
+  ], view);
+  if (view === 'pending') {
+    return `<div class="page"><h1>Review</h1>${tabs}
+      ${waiting.length ? `<p class="page-intro">Open each item, then tell the agent what to approve or send back.</p><div class="compact-list">${waiting.map(decisionCard).join('')}</div>` : '<div class="empty">Nothing is waiting for your decision.</div>'}
+    </div>`;
+  }
+
+  const decisions = doc.decisions.map((record) => `<div class="browse-row"><span class="grow">${esc(record.statement)}
+    <small>${record.resolves.map(reqLink).join(' · ')}</small></span>${roleChip(record.by)}</div>`);
   const digest = [
-    ...autoDocs.map((d) => `<div class="item"><span class="tag">design</span><span class="grow">${docLink(d)}</span>${roleChip(d.owner)}<span class="faint" style="font-size:12px">approved by team review</span></div>`),
-    ...ownerAccepted.map((r) => `<div class="item"><span class="tag">requirement</span><span class="grow">${reqLink(r.id)} <span class="muted">${esc(r.statement)}</span></span>${roleChip(r.owner)}<span class="faint" style="font-size:12px">accepted by its owner</span></div>`),
-    ...autoLessons.map((lesson) => `<div class="item"><span class="tag">lesson</span><span class="grow">${esc(lesson.guidance)}</span>${lesson.role ? roleChip(lesson.role) : ''}<span class="faint" style="font-size:12px">from your feedback</span></div>`),
+    ...doc.documents.filter((d) => d.auto_approved).map((d) => `<div class="browse-row"><span class="grow">${docLink(d)}<small>Approved by team review</small></span>${roleChip(d.owner)}</div>`),
+    ...doc.requirements.filter((r) => (r.ruling_note || '').startsWith('Accepted by its owner')).map((r) => `<div class="browse-row"><span class="grow">${reqLink(r.id)}<small>${esc(r.statement)}</small></span>${roleChip(r.owner)}</div>`),
+    ...(doc.lessons || []).filter((lesson) => (lesson.ruling_note || '').startsWith('Accepted automatically')).map((lesson) => `<div class="browse-row"><span class="grow">${esc(lesson.guidance)}<small>Accepted from your feedback</small></span>${lesson.role ? roleChip(lesson.role) : ''}</div>`),
   ];
-  return `<div class="page"><h1>Your decisions</h1><p class="muted">Design documents that passed team review and touch a must-have requirement. Read each one, then tell the agent to approve it or send it back with notes.</p>
-    ${decisions.length ? `<div class="grid" style="max-width:900px">${decisions.map(decisionCard).join('')}</div>` : '<div class="empty">Nothing is waiting for your decision.</div>'}
-    <div class="section" style="max-width:900px"><h2>Decided without you</h2><p class="muted">Lower-stakes decisions the process settled on its own. Skim them, and send anything back if you disagree.</p>${digest.length ? `<div class="list">${digest.join('')}</div>` : '<div class="empty">Nothing yet.</div>'}</div></div>`;
+  const ownerHistory = doc.documents.filter((d) => !isReference(d) && !d.auto_approved && (d.status === 'approved' || d.owner_notes));
+  return `<div class="page"><h1>Review</h1>${tabs}
+    <section class="section"><h2>Your past decisions</h2>${ownerHistory.length ? `<div class="compact-list">${ownerHistory.map(documentRow).join('')}</div>` : '<div class="empty">No past review decisions.</div>'}</section>
+    <section class="section"><h2>Team decisions</h2>${decisions.length ? `<div class="compact-list">${decisions.join('')}</div>` : '<div class="empty">No recorded team decisions.</div>'}</section>
+    <section class="section"><h2>Automatic decisions</h2>${digest.length ? `<div class="compact-list">${digest.join('')}</div>` : '<div class="empty">No automatic decisions.</div>'}</section>
+  </div>`;
 }
 
 function pillarsPage() {
@@ -506,24 +584,31 @@ function playbookList(playbooks) {
   }).join('')}</div>`;
 }
 
-function teamPage() {
+function teamPage(route) {
   const doc = state.document;
-  const branch = (parent) => {
-    const members = doc.roles.filter((role) => (role.reports_to || null) === parent);
-    if (!members.length) return '';
-    return `<ul>${members.map((role) => {
-      const owned = doc.requirements.filter((r) => r.owner === role.id && live(r));
-      const open = state.gaps.filter((g) => g.actor === role.id && g.severity !== 'info').length;
-      return `<li><a class="card link" href="#/role/${esc(role.id)}">${avatar(role.id, 34)}
-        <span class="grow"><b>${esc(role.title)}</b> <span class="faint mono">${esc(role.id)}</span><p class="muted clip">${esc(role.mission || 'No mission yet.')}</p></span>
-        <span class="legend" style="flex:none"><span>${plural(owned.length, 'requirement')}</span>${open ? `<span class="v-warning">${open} to act on</span>` : ''}</span></a>${branch(role.id)}</li>`;
-    }).join('')}</ul>`;
-  };
-  const lessons = state.document.lessons || [];
-  return `<div class="page"><h1>Team</h1><p class="muted">Who reports to whom. The top role arbitrates conflicts; you, as product owner, approve designs.</p>
-    <div class="org">${branch(null) || '<div class="empty">No roles yet.</div>'}</div>
-    <div class="section"><h2>Playbooks</h2><p class="muted">What agents actually read: each role's lessons distilled into a few lines per method. Briefs include these instead of the full lessons.</p>${playbookList(state.document.playbooks || [])}</div>
-    <div class="section"><h2>Lessons</h2><p class="muted">What the team has learned from send-backs and failed checks. Accepted lessons go into every matching brief, and portable ones travel with an exported team.</p>${lessonList(lessons)}</div></div>`;
+  const view = route.params.get('view') === 'practice' ? 'practice' : 'roles';
+  const tabs = viewSwitch('Team views', [
+    ['roles', 'Roles', '#/team'],
+    ['practice', 'Playbooks and lessons', '#/team?view=practice'],
+  ], view);
+  if (view === 'practice') {
+    return `<div class="page"><h1>Team</h1>${tabs}
+      <section class="section"><h2>Playbooks</h2>${playbookList(doc.playbooks || [])}</section>
+      <section class="section"><h2>Lessons</h2>${lessonList(doc.lessons || [])}</section>
+    </div>`;
+  }
+
+  const branch = (parent) => doc.roles.filter((role) => (role.reports_to || null) === parent).flatMap((role) => [role, ...branch(role.id)]);
+  const rows = branch(null).map((role) => {
+    const manager = index.roles.get(role.reports_to);
+    const relationship = manager ? `Reports to ${manager.title}` : 'Team lead';
+    return `<a class="browse-row team-row" href="#/role/${esc(role.id)}">${avatar(role.id, 34)}
+      <span class="grow"><b class="row-title">${esc(role.title)}</b>${role.mission ? `<small>${esc(role.mission)}</small>` : ''}</span>
+      <span class="muted team-relationship">${esc(relationship)}</span></a>`;
+  });
+  return `<div class="page"><h1>Team</h1>${tabs}
+    ${rows.length ? `<div class="compact-list">${rows.join('')}</div>` : '<div class="empty">No team roles yet.</div>'}
+  </div>`;
 }
 
 function rolePage(id) {
@@ -588,8 +673,8 @@ function requirementsPage(selectedId) {
     list = rows.map((r) => requirementRow(r, r.id === selectedId)).join('');
   }
   const detail = selectedId ? requirementDetail(selectedId) : '<div class="empty">Select a requirement to see its acceptance criteria, traces, documents and history.</div>';
-  return `<div class="page" style="max-width:none"><div class="row"><h1 class="grow">Requirements</h1><span class="muted">${rows.length} shown</span></div>${toolbar}
-    <div class="split"><div class="list">${list || '<div class="item muted">No requirements match these filters.</div>'}</div><div class="detail">${detail}</div></div></div>`;
+  return `<div class="page"><div class="row"><h1 class="grow">Requirements</h1><span class="muted">${rows.length} shown</span></div>${toolbar}
+    <div class="split${selectedId ? ' has-detail' : ''}"><div class="list">${list || '<div class="item muted">No requirements match these filters.</div>'}</div><div class="detail">${detail}</div></div></div>`;
 }
 
 function requirementDetail(id) {
@@ -622,7 +707,7 @@ function requirementDetail(id) {
     </dl>
     ${designs.length ? `<div class="subhead">Documents</div><div class="grid">${designs.map((d) => `<div class="row">${docLink(d)}${docStatus(d)}</div>`).join('')}</div>` : ''}
     ${decisions.length ? `<div class="subhead">Decisions</div>${decisions.map((d) => `<p>${esc(d.statement)} <span class="faint">by</span> ${roleChip(d.by)}</p>`).join('')}` : ''}
-    ${work.length ? `<div class="subhead">Work</div>${work.map((w) => `<p><b>${esc(w.task)}</b> ${roleChip(w.role)} <span class="tag">${esc(w.status)}</span></p>`).join('')}` : ''}
+    ${work.length ? `<div class="subhead">Work</div>${work.map((w) => `<p>${workLink(w)} ${roleChip(w.role)} <span class="tag">${esc(w.status)}</span></p>`).join('')}` : ''}
     ${r.verifications.length ? `<div class="subhead">Verification</div><ul class="timeline">${r.verifications.map((v) => `<li class="${v.verdict === 'pass' ? 'accept' : 'reject'}">${roleChip(v.by)} <b>${esc(v.verdict)}</b> ${esc(v.notes)}<br><span class="faint">${v.evidence.map(esc).join(' · ')}</span></li>`).join('')}</ul>` : ''}
     ${gapsSection(`requirement:${id}`, true)}
   </div>`;
@@ -630,7 +715,6 @@ function requirementDetail(id) {
 
 function documentCard(d) {
   const thumb = thumbnail(d);
-  const stale = index.staleDocuments.has(d.id);
   const art = thumb ? `<div class="thumb" style="background-image:url('${esc(thumb)}')"></div>` : `<div class="thumb">${esc(d.kind === 'file' ? (d.location.split('.').pop() || 'file') : d.kind.replace('_', ' '))}</div>`;
   return `<a class="card link doc-card" href="#/document/${esc(d.id)}">${art}<div class="body">
     <b>${esc(d.title)}</b><span class="muted clamp" style="font-size:12.5px">${esc(d.summary || d.location)}</span>
@@ -638,42 +722,82 @@ function documentCard(d) {
     <span class="faint" style="font-size:12px">Covers ${plural(d.covers.length, 'requirement')}</span></div></a>`;
 }
 
+function documentRow(d) {
+  const thumb = thumbnail(d);
+  const owner = index.roles.get(d.owner)?.title || d.owner;
+  return `<a class="browse-row" href="#/document/${esc(d.id)}">
+    ${thumb ? `<img class="row-visual" src="${esc(thumb)}" alt="" loading="lazy">` : ''}
+    <span class="grow"><b class="row-title">${esc(d.title)}</b>${d.summary ? `<small class="clip">${esc(d.summary)}</small>` : ''}</span>
+    <span class="row-metadata"><span class="muted">${esc(owner)}</span>${docStatus(d)}</span>
+  </a>`;
+}
+
 function documentsPage() {
   const doc = state.document;
-  const filters = [['all', 'All'], ['waiting', 'Waiting on you'], ['draft', 'Draft'], ['approved', 'Approved'], ['stale', 'Out of date'], ['canon', 'Canon'], ['reference', 'Reference']];
+  const filter = ui.docFilter;
+  const query = ui.docQuery.trim().toLowerCase();
+  const labels = [['all', 'All documents'], ['waiting', 'Waiting for you'], ['design', 'All designs'], ['draft', 'Draft designs'], ['approved', 'Approved designs'], ['stale', 'Outdated designs'], ['canon', 'Canon'], ['reference', 'Reference']];
   const shown = doc.documents.filter((d) => {
-    if (ui.docFilter === 'canon') return d.purpose === 'canon';
-    if (ui.docFilter === 'reference') return d.purpose === 'reference';
-    if (ui.docFilter === 'all') return true;
+    const owner = index.roles.get(d.owner)?.title || d.owner;
+    if (query && !`${d.title} ${d.id} ${d.summary} ${d.location} ${owner}`.toLowerCase().includes(query)) return false;
+    if (filter === 'all') return true;
+    if (filter === 'canon' || filter === 'reference') return d.purpose === filter;
     if (isReference(d)) return false;
-    if (ui.docFilter === 'waiting') return d.status === 'reviewed';
-    if (ui.docFilter === 'stale') return index.staleDocuments.has(d.id);
-    return d.status === ui.docFilter;
-  });
-  return `<div class="page"><h1>Documents</h1><p class="muted">Design documents go through team review and your approval. Reference documents, such as sketches, test sheets and inspiration, are for information only.</p>
-    <div class="filters">${filters.map(([value, label]) => `<button data-doc-filter="${value}" aria-pressed="${ui.docFilter === value}">${esc(label)}</button>`).join('')}</div>
-    <div class="grid auto">${shown.map(documentCard).join('') || '<div class="empty">No documents match.</div>'}</div></div>`;
+    if (filter === 'design') return true;
+    if (filter === 'waiting') return d.status === 'reviewed';
+    if (filter === 'stale') return index.staleDocuments.has(d.id);
+    return d.status === filter;
+  }).reverse();
+  const gallery = ui.docView === 'gallery';
+  return `<div class="page"><h1>Documents</h1>
+    <div class="document-tools">
+      <input type="search" id="doc-query" placeholder="Find a document" aria-label="Find a document" value="${esc(ui.docQuery)}">
+      <select id="doc-filter" aria-label="Document filter">${labels.map(([value, label]) => `<option value="${value}"${value === filter ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>
+      <button type="button" id="doc-view" aria-pressed="${gallery}">Gallery</button>
+    </div>
+    <p class="muted">${shown.length} of ${doc.documents.length} documents · Newest added first</p>
+    ${shown.length ? `<div class="${gallery ? 'grid auto' : 'compact-list'}">${shown.map(gallery ? documentCard : documentRow).join('')}</div>` : '<div class="empty">No documents match your search and filter.</div>'}
+  </div>`;
+}
+
+function reviewSummary(d) {
+  const work = state.document.work.find((item) => item.id === d.work);
+  const summary = d.summary || work?.summary;
+  const latestReview = d.reviews[d.reviews.length - 1];
+  const requirements = d.covers.map((id) => index.requirements.get(id)).filter(Boolean);
+  const selected = requirements.slice(0, 3);
+  return `<section class="card review-summary" aria-labelledby="review-summary-heading">
+    <div class="section-head"><h2 id="review-summary-heading">What you’re deciding</h2><a class="link" href="#/decisions">Back to review</a></div>
+    ${summary ? `<p>${esc(summary)}</p>` : ''}
+    ${selected.length ? `<ul>${selected.map((r) => `<li><a class="link" href="#/requirement/${esc(r.id)}">${esc(r.statement)}</a></li>`).join('')}</ul>` : ''}
+    ${requirements.length > selected.length ? `<span class="muted">See all ${requirements.length} requirements in the document details.</span>` : ''}
+    <div class="row wrap review-instruction"><span class="grow">Review the content below, then tell the agent to approve it or send it back with changes.</span>
+      ${latestReview ? `<span class="row gap-s"><span class="muted">Team reviewer</span>${roleChip(latestReview.by)}</span>` : ''}
+    </div>
+  </section>`;
 }
 
 function documentPage(id) {
   const d = state.document.documents.find((x) => x.id === id);
   if (!d) return notFound('document', id);
   const stale = index.staleDocuments.has(d.id);
-  const banner = d.purpose === 'canon' ? '<div class="banner" style="border-color:var(--accent);background:var(--panel)">Canon: binding facts included in every brief. It needs no review or approval.</div>' : isReference(d) ? '<div class="banner" style="border-color:var(--border);background:var(--panel)">Reference only: inspiration or supporting material. It needs no review or approval.</div>' : d.status === 'reviewed' ? '<div class="banner">This document passed team review and is waiting for your decision. Tell the agent to approve it or send it back with notes.</div>'
+  const pendingReview = !isReference(d) && d.status === 'reviewed';
+  const banner = d.purpose === 'canon' ? '<div class="banner" style="border-color:var(--accent);background:var(--panel)">Canon: binding facts included in every brief. It needs no review or approval.</div>' : isReference(d) ? '<div class="banner" style="border-color:var(--border);background:var(--panel)">Reference only: inspiration or supporting material. It needs no review or approval.</div>'
     : stale ? '<div class="banner">Approved, but a requirement it covers or its file changed since. It needs review and your approval again.</div>' : '';
   const reviews = d.reviews.map((r, position) => `<li class="${esc(r.ruling)}">${roleChip(r.by)} <b>${r.ruling === 'accept' ? 'accepted' : 'sent back'}</b>${r.notes ? `<div class="clamp" id="review-${position}">${esc(r.notes)}</div><button class="more" data-expand="review-${position}">More</button>` : ''}</li>`);
   if (d.owner_notes) reviews.push(`<li class="owner"><span class="chip" style="color:var(--accent)">you</span> <b>${d.status === 'approved' ? 'approved' : 'sent back'}</b><div class="clamp" id="review-owner">${esc(d.owner_notes)}</div><button class="more" data-expand="review-owner">More</button></li>`);
   const where = d.kind === 'url' && /^https?:\/\//.test(d.location) ? `<a class="link" href="${esc(d.location)}" target="_blank" rel="noopener noreferrer">${esc(d.location)}</a>` : `<span class="mono">${esc(d.kind === 'file' ? d.location : `${d.kind}: ${d.location}`)}</span>`;
-  return `<div class="page" style="max-width:none">${banner}<div class="reader">
+  return `<div class="page">
+    <header class="page-intro"><div class="row wrap"><h1 class="grow">${esc(d.title)}</h1>${pendingReview ? workStatusChip({ status: 'reviewed', label: 'Waiting for your decision' }) : docStatus(d)}</div>${d.summary && !pendingReview ? `<p>${esc(d.summary)}</p>` : ''}</header>
+    ${pendingReview ? reviewSummary(d) : banner}<div class="reader">
     <div class="card" id="doc-body" data-doc="${esc(d.id)}"><p class="muted">Loading…</p></div>
     <div class="meta">
-      <div class="card"><h2>${esc(d.title)}</h2><dl class="kv">
-        <dt>Status</dt><dd>${docStatus(d)}</dd>
+      <div class="card"><h3>Document details</h3><dl class="kv">
         <dt>Owner</dt><dd>${roleChip(d.owner)}</dd>
         <dt>Location</dt><dd>${where}</dd>
-      </dl>${d.summary ? `<p class="muted" style="font-size:12.5px;margin-bottom:0">${esc(d.summary)}</p>` : ''}</div>
+      </dl></div>
       <div class="card"><h3>Covers</h3><div class="row wrap gap-s">${d.covers.map(reqLink).join('') || '<span class="faint">No requirements</span>'}</div></div>
-      <div class="card"><h3>Review history</h3>${reviews.length ? `<ul class="timeline">${reviews.join('')}</ul>` : '<p class="faint">Not reviewed yet.</p>'}</div>
+      ${!isReference(d) ? `<div class="card"><h3>Review history</h3>${reviews.length ? `<ul class="timeline">${reviews.join('')}</ul>` : '<p class="faint">Not reviewed yet.</p>'}</div>` : ''}
       ${gapsSection(`document:${id}`, true)}
     </div></div></div>`;
 }
@@ -731,45 +855,86 @@ function showDocument(body, view) {
   if (note.textContent) body.append(note);
 }
 
-function goalCard(goal) {
+function goalPlan(goal) {
   const doc = state.document;
-  const kind = (state.template.goals || []).find((k) => k.id === goal.kind);
-  const work = doc.work.filter((w) => w.goal === goal.id);
-  const rows = kind ? kind.deliverables.map((deliverable) => {
-    const item = work.find((w) => w.deliverable === deliverable.id);
-    const status = item ? workState(item).status : 'unplanned';
-    const latest = item && item.log && item.log.length ? item.log[item.log.length - 1] : null;
-    return `<tr><td><b>${item ? `<a class="link" href="#/work/${esc(item.id)}">${esc(deliverable.title)}</a>` : esc(deliverable.title)}</b>${latest ? `<div style="font-size:12px;margin-top:3px">${esc(latest.note)} <span class="faint">${when(latest.at)}</span></div>` : ''}<div class="faint" style="font-size:12px">${esc(deliverable.purpose)}</div></td><td>${roleChip(item ? item.role : deliverable.owner)}${deliverable.contributors.length ? `<div class="faint" style="font-size:12px;margin-top:4px">with ${deliverable.contributors.map((c) => esc(index.roles.get(c)?.title || c)).join(', ')}</div>` : ''}</td><td><span class="tag">${esc(deliverable.method)}</span></td><td><span class="chip s-${esc(status.replace(' ', '-'))}">${esc(status)}</span>${item ? `<div class="mono faint" style="font-size:11px;margin-top:4px">${esc(item.id)}</div>` : ''}</td></tr>`;
-  }).join('') : work.map((w) => `<tr><td><b>${esc(w.task)}</b></td><td>${roleChip(w.role)}</td><td><span class="tag">${esc(w.method || 'document')}</span></td><td><span class="chip s-${esc(w.status)}">${esc(w.status)}</span></td></tr>`).join('');
-  const done = work.filter((w) => w.status === 'accepted').length;
-  const total = kind ? kind.deliverables.length : work.length;
-  const outputs = doc.documents.filter((d) => d.work && work.some((w) => w.id === d.work));
-  const steps = work.reduce((sum, w) => sum + (w.log ? w.log.length : 0) + (w.reviewed_by ? 1 : 0), 0) + outputs.reduce((sum, d) => sum + d.reviews.length, 0);
-  return `<div class="card"><div class="row wrap gap-s"><h2 class="grow" style="margin:0">${esc(goal.statement)}</h2><span class="tag">${esc(kind ? kind.title : 'custom')}</span><span class="chip s-${esc(goal.status)}">${esc(goal.status)}</span>${roleChip(goal.by)}</div>
-    <div class="bar"><span style="width:${total ? (done / total) * 100 : 0}%;background:var(--verified)"></span></div><div class="legend"><span>${done} of ${total} deliverables accepted</span><span title="Logs and reviews compared with documents produced">${steps} process steps · ${outputs.length} outputs</span></div>
-    <table class="plain" style="margin-top:8px"><tr><th>Deliverable</th><th>Responsible</th><th>Method</th><th>Status</th></tr>${rows || '<tr><td colspan="4" class="faint">Nothing planned yet.</td></tr>'}</table></div>`;
+  const kind = (state.template.goals || []).find((entry) => entry.id === goal.kind);
+  const work = doc.work.filter((item) => item.goal === goal.id);
+  const named = (kind?.deliverables || []).map((deliverable) => {
+    const items = work.filter((item) => item.deliverable === deliverable.id);
+    const waived = items.length === 0 && (doc.waivers || []).some((entry) => entry.rule === 'goal.plan' && entry.target === `goal:${goal.id}/${deliverable.id}`);
+    return { deliverable, items, waived };
+  });
+  const remaining = work.filter((item) => !named.some((entry) => entry.deliverable.id === item.deliverable));
+  const count = named.filter((entry) => !entry.waived).length + remaining.length;
+  const done = named.filter((entry) => entry.items.length && entry.items.every((item) => item.status === 'accepted')).length
+    + remaining.filter((item) => item.status === 'accepted').length;
+  const outputs = doc.documents.filter((document) => document.work && work.some((item) => item.id === document.work));
+  return { named, remaining, count, done, outputs };
 }
 
-function workPage() {
+function goalSummary(goal) {
+  const { count, done, outputs } = goalPlan(goal);
+  const progress = count ? `${done} of ${count} deliverables accepted by the team` : 'No deliverables planned';
+  return `<a class="browse-row" href="#/goal/${esc(goal.id)}"><span class="grow"><b class="row-title">${esc(goal.statement)}</b>
+    <small>${esc(progress)} · ${plural(outputs.length, 'output')}</small></span>${goalStatusChip(goal)}</a>`;
+}
+
+function workRow(item, title = item.task) {
+  const role = index.roles.get(item.role);
+  const count = state.document.documents.filter((document) => document.work === item.id).length;
+  return `<a class="browse-row" href="#/work/${esc(item.id)}"><span class="grow"><b class="row-title">${esc(title)}</b>
+    <small>${esc(role?.title || item.role)}${count ? ` · ${plural(count, 'output')}` : ''}</small></span>${workStatusChip(workState(item))}</a>`;
+}
+
+function goalPage(route) {
+  const goal = (state.document.goals || []).find((entry) => entry.id === route.id);
+  if (!goal) return notFound('goal', route.id);
+  const { named, remaining, count, done, outputs } = goalPlan(goal);
+  const base = `#/goal/${esc(goal.id)}`;
+  const requestedView = route.params.get('view');
+  const defaultView = goal.status === 'closed' && outputs.length ? 'outputs' : 'deliverables';
+  const view = requestedView === 'outputs' || requestedView === 'deliverables' ? requestedView : defaultView;
+  const tabs = viewSwitch('Goal views', [
+    ['deliverables', `Deliverables (${count})`, `${base}?view=deliverables`],
+    ['outputs', `Outputs (${outputs.length})`, `${base}?view=outputs`],
+  ], view);
+  const rows = named.flatMap(({ deliverable, items, waived }) => {
+    if (items.length) return items.map((item) => workRow(item, items.length === 1 ? deliverable.title : item.task));
+    const owner = index.roles.get(deliverable.owner)?.title || deliverable.owner;
+    return `<div class="browse-row"><span class="grow"><b class="row-title">${esc(deliverable.title)}</b><small>${esc(owner)}</small></span>${workStatusChip(waived ? { status: 'waived', label: 'Waived by team' } : { status: 'unplanned', label: 'Unassigned' })}</div>`;
+  }).concat(remaining.map((item) => workRow(item)));
+  return `<div class="page">
+    <div class="row wrap"><h1 class="grow">${esc(goal.statement)}</h1>${goalStatusChip(goal)}</div>
+    <div class="row wrap page-intro">${roleChip(goal.by)}<span>${count ? `${done} of ${count} deliverables accepted by the team` : 'No deliverables planned'}</span></div>
+    ${goal.note ? `<p class="muted">${esc(goal.note)}</p>` : ''}
+    ${tabs}
+    ${view === 'outputs'
+      ? (outputs.length ? `<div class="compact-list">${outputs.map(documentRow).join('')}</div>` : '<div class="empty">No outputs are linked to this goal yet.</div>')
+      : (rows.length ? `<div class="compact-list">${rows.join('')}</div>` : '<div class="empty">No work is assigned to this goal yet.</div>')}
+  </div>`;
+}
+
+function workPage(route) {
   const doc = state.document;
   const goals = doc.goals || [];
-  const goalTitle = (w) => w.goal ? `${esc(w.goal)}${w.deliverable ? ` / ${esc(w.deliverable)}` : ''}` : '';
-  const work = doc.work.map((w) => `<tr><td class="mono">${esc(w.id)}</td><td>${workLink(w)}${w.review_notes ? `<div class="faint">${esc(w.review_notes)}</div>` : ''}<div class="faint mono" style="font-size:11px">${goalTitle(w)}</div></td><td>${roleChip(w.role)}</td><td>${w.requirements.map(reqLink).join(' ')}</td><td><span class="chip s-${esc(workState(w).status.replace(' ', '-'))}">${esc(workState(w).status)}</span></td><td>${w.evidence.map(esc).join('<br>')}</td></tr>`).join('');
-  const decisions = doc.decisions.map((d) => `<tr><td class="mono">${esc(d.id)}</td><td>${esc(d.statement)}</td><td>${roleChip(d.by)}</td><td>${d.resolves.map(reqLink).join(' ')}</td></tr>`).join('');
-  const waivers = doc.waivers.map((w) => `<tr><td class="mono">${esc(w.rule)}</td><td>${targetLink(w.target)}</td><td>${roleChip(w.by)}</td><td>${esc(w.reason)}</td></tr>`).join('');
-  const table = (head, rows, empty) => rows ? `<div class="card" style="padding:4px 8px"><table class="plain"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows}</table></div>` : `<div class="empty">${empty}</div>`;
-  return `<div class="page"><h1>Goals and work</h1>
-    <div class="section"><h2>Goals</h2>${goals.length ? `<div class="grid">${goals.map(goalCard).join('')}</div>` : '<div class="empty">No goals yet. Ask the agent to start one, such as concepting the world.</div>'}</div>
-    <div class="section"><h2>Work items</h2>${table(['ID', 'Task', 'Role', 'Requirements', 'Status', 'Evidence'], work, 'No work assigned yet. Work begins once designs are approved.')}</div>
-    <div class="section"><h2>Conflict decisions</h2>${table(['ID', 'Decision', 'By', 'Resolves'], decisions, 'No conflicts have needed a decision.')}</div>
-    <div class="section"><h2>Waived gaps</h2>${table(['Rule', 'Target', 'By', 'Reason'], waivers, 'Nothing has been waived.')}</div></div>`;
+  const view = route.params.get('view') === 'items' ? 'items' : 'goals';
+  const section = (title, rows, empty) => `<section class="section"><div class="section-head"><h2>${esc(title)}</h2></div>${rows.length ? `<div class="compact-list">${rows.join('')}</div>` : `<div class="empty">${esc(empty)}</div>`}</section>`;
+  const body = view === 'goals'
+    ? section('Active goals', goals.filter((goal) => goal.status === 'open').map(goalSummary), 'No active goals.')
+      + section('Completed goals', goals.filter((goal) => goal.status === 'closed').map(goalSummary), 'No completed goals.')
+    : section('Active assignments', doc.work.filter((item) => item.status !== 'accepted').map((item) => workRow(item)), 'No active assignments.')
+      + section('Completed assignments', doc.work.filter((item) => item.status === 'accepted').map((item) => workRow(item)), 'No completed assignments.');
+  return `<div class="page"><h1>Work</h1>
+    ${viewSwitch('Work views', [['goals', 'Goals', '#/work'], ['items', 'Assignments', '#/work?view=items']], view)}
+    ${body}</div>`;
 }
 
 function workItemPage(id) {
   const doc = state.document;
   const item = doc.work.find((w) => w.id === id);
   if (!item) return notFound('work item', id);
-  const { status, blockers } = workState(item);
+  const itemState = workState(item);
+  const { blockers } = itemState;
   const goal = item.goal ? (doc.goals || []).find((g) => g.id === item.goal) : null;
   const kind = goal ? (state.template.goals || []).find((k) => k.id === goal.kind) : null;
   const deliverable = kind && item.deliverable ? kind.deliverables.find((d) => d.id === item.deliverable) : null;
@@ -778,14 +943,14 @@ function workItemPage(id) {
   const timeline = [...events].map((event) => `<li><span class="faint" style="font-size:12px">${when(event.at)}</span><div>${event.html}</div></li>`);
   if (item.status !== 'open') timeline.push(`<li class="accept"><b>Submitted</b> ${esc(item.summary)}${item.evidence.length ? `<div class="faint" style="font-size:12px">${item.evidence.map(esc).join('<br>')}</div>` : ''}</li>`);
   if (item.reviewed_by) timeline.push(`<li class="${item.status === 'accepted' ? 'accept' : 'reject'}">${roleChip(item.reviewed_by)} <b>${item.status === 'accepted' ? 'accepted' : 'sent back'}</b> ${esc(item.review_notes)}</li>`);
-  return `<div class="page" style="max-width:none">
-    <div class="row wrap gap-s"><h1 class="grow" style="margin:0">${esc(item.task)}</h1><span class="chip s-${esc(status.replace(' ', '-'))}">${esc(status)}</span><span class="tag">${esc(item.method || 'document')}</span>${roleChip(item.role)}</div>
-    <p class="muted mono" style="font-size:12px">${esc(item.id)}${goal ? ` · goal ${esc(goal.statement)}` : ''}${deliverable ? ` · ${esc(deliverable.title)}` : ''}</p>
+  return `<div class="page">
+    <div class="row wrap gap-s"><h1 class="grow" style="margin:0">${esc(item.task)}</h1>${workStatusChip(itemState)}${roleChip(item.role)}</div>
+    <p class="muted">${goal ? `<a class="link" href="#/goal/${esc(goal.id)}">${esc(goal.statement)}</a>` : '<a class="link" href="#/work?view=items">All assignments</a>'}</p>
     ${blockers.length ? `<div class="banner">Waiting for ${blockers.map(esc).join(', ')}.</div>` : ''}
     <div class="reader" style="margin-top:12px">
       <div class="grid">
+        <div class="card"><h2>Outputs</h2>${outputs.length ? `<div class="compact-list">${outputs.map(documentRow).join('')}</div>` : '<p class="faint">Nothing linked to this work item yet.</p>'}</div>
         <div class="card"><h2>Progress</h2>${timeline.length ? `<ul class="timeline">${timeline.join('')}</ul>` : '<p class="faint">No progress logged yet. Agents log progress with log_work as they go.</p>'}</div>
-        <div class="card"><h2>Outputs so far</h2>${outputs.length ? `<div class="grid auto">${outputs.map(documentCard).join('')}</div>` : '<p class="faint">Nothing linked to this work item yet.</p>'}</div>
         <details class="card"><summary style="cursor:pointer"><b>Brief</b> <span class="faint">what the role was given</span></summary><div id="brief-body" data-work="${esc(id)}" class="markdown" style="margin-top:10px"><p class="muted">Loading…</p></div></details>
       </div>
       <div class="meta">
@@ -816,28 +981,33 @@ function guideList(gaps, showActor) {
 }
 
 function guidePage() {
-  const g = ui.guide;
-  const shown = state.gaps.filter((gap) => g[gap.severity]);
+  const checks = state.gaps.filter((gap) => gap.actor !== 'product-owner');
   const groups = new Map();
-  for (const gap of shown) { if (!groups.has(gap.actor)) groups.set(gap.actor, []); groups.get(gap.actor).push(gap); }
-  const order = [...groups.keys()].sort((a, b) => (a === 'product-owner' ? -1 : b === 'product-owner' ? 1 : 0));
-  const count = (s) => state.gaps.filter((gap) => gap.severity === s).length;
-  const toggles = ['blocking', 'warning', 'info'].map((s) => `<button data-guide="${s}" aria-pressed="${g[s]}">${count(s)} ${s}</button>`).join('');
-  const sections = order.map((actor) => {
-    const title = actor === 'product-owner' ? 'You, as product owner' : (index.roles.get(actor)?.title || actor || 'Unassigned');
-    return `<div class="actor-group"><div class="row" style="margin-bottom:8px">${actor === 'product-owner' ? '' : roleChip(actor)}<h2 style="margin:0">${actor === 'product-owner' ? esc(title) : ''}</h2><span class="faint">${groups.get(actor).length}</span></div>${guideList(groups.get(actor), false)}</div>`;
+  for (const gap of checks.filter((gap) => ui.guide[gap.severity])) {
+    if (!groups.has(gap.actor)) groups.set(gap.actor, []);
+    groups.get(gap.actor).push(gap);
+  }
+  const toggles = Object.entries(CHECK_LABELS).map(([severity, label]) => {
+    const count = checks.filter((gap) => gap.severity === severity).length;
+    return `<button data-guide="${severity}" aria-pressed="${ui.guide[severity]}">${esc(label)} (${count})</button>`;
   }).join('');
-  return `<div class="page" style="max-width:980px"><h1>Guide</h1><p class="muted">What the team is missing or has not verified, grouped by who should act. Info items are routine, such as requirements not yet verified, and are hidden by default.</p>
-    <div class="filters">${toggles}</div>${sections || '<div class="empty">No gaps at these severities.</div>'}</div>`;
+  const sections = [...groups].map(([actor, items]) =>
+    `<section class="actor-group"><div class="section-head"><h2>${actor ? roleChip(actor) : 'Unassigned'}</h2></div>${guideList(items, false)}</section>`
+  ).join('');
+  const waivers = (state.document.waivers || []).map((w) => `<div class="browse-row"><span class="grow">${targetLink(w.target)}<small>${esc(w.reason)}</small></span>${roleChip(w.by)}</div>`);
+  return `<div class="page"><h1>Team checks</h1>
+    <p class="page-intro">Follow-ups the team needs to resolve or verify, grouped by who is responsible. Decisions that need you are in <a class="link" href="#/decisions">Review</a>.</p>
+    <div class="filters">${toggles}</div>${sections || '<div class="empty">No team checks match these filters.</div>'}
+    ${waivers.length ? `<section class="section"><h2>Waived checks</h2><div class="compact-list">${waivers.join('')}</div></section>` : ''}</div>`;
 }
 
 function gapsSection(target, compact) {
   const gaps = index.gapsByTarget.get(target) || [];
   if (!gaps.length) return '';
-  return compact ? `<div class="subhead">Open gaps</div>${guideList(gaps, true)}` : `<div class="section"><h2>Open gaps</h2>${guideList(gaps, true)}</div>`;
+  return compact ? `<div class="subhead">Open checks</div>${guideList(gaps, true)}` : `<div class="section"><h2>Open checks</h2>${guideList(gaps, true)}</div>`;
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n, word, pluralWord = `${word}s`) => `${n} ${n === 1 ? word : pluralWord}`;
 const notFound = (kind, id) => `<div class="empty">No ${esc(kind)} named <span class="mono">${esc(id)}</span>.</div>`;
 
 // ---------------------------------------------------------------- Rendering
@@ -846,14 +1016,17 @@ function render() {
   if (!state) return;
   index = buildIndex();
   const route = parseRoute();
+  const widePage = ['requirements', 'requirement', 'document'].includes(route.page) || (route.page === 'work' && !!route.id);
+  $('.main').classList.toggle('wide-page', widePage);
   if (route.page === 'requirements' && route.params.toString()) {
     for (const key of ['owner', 'pillar', 'status', 'priority', 'q']) if (route.params.has(key)) ui.filters[key] = route.params.get(key);
   }
   renderNav(route);
   $('#crumbs').innerHTML = crumbs(route);
   const pages = {
-    overview: overviewPage, decisions: decisionsPage, pillars: pillarsPage, pillar: () => pillarPage(route.id), team: teamPage, role: () => rolePage(route.id),
-    requirements: () => requirementsPage(''), requirement: () => requirementsPage(route.id), documents: documentsPage, document: () => documentPage(route.id), work: () => (route.id ? workItemPage(route.id) : workPage()), guide: guidePage,
+    overview: overviewPage, project: projectPage, decisions: () => decisionsPage(route), pillars: pillarsPage, pillar: () => pillarPage(route.id), team: () => teamPage(route), role: () => rolePage(route.id),
+    requirements: () => requirementsPage(''), requirement: () => requirementsPage(route.id), documents: documentsPage, document: () => documentPage(route.id),
+    work: () => (route.id ? workItemPage(route.id) : workPage(route)), goal: () => goalPage(route), guide: guidePage,
   };
   const focus = document.activeElement && document.activeElement.id;
   const caret = document.activeElement && document.activeElement.selectionStart;
@@ -865,8 +1038,6 @@ function render() {
 }
 
 function bindPage() {
-  const toggle = $('#summary-toggle');
-  if (toggle) toggle.addEventListener('click', () => { ui.summaryOpen = !ui.summaryOpen; render(); });
   for (const [id, key] of [['req-q', 'q'], ['req-status', 'status'], ['req-owner', 'owner'], ['req-pillar', 'pillar'], ['req-priority', 'priority'], ['req-group', 'group']]) {
     const input = $(`#${id}`);
     if (!input) continue;
@@ -876,7 +1047,12 @@ function bindPage() {
       render();
     });
   }
-  document.querySelectorAll('[data-doc-filter]').forEach((button) => button.addEventListener('click', () => { ui.docFilter = button.dataset.docFilter; render(); }));
+  const docQuery = $('#doc-query');
+  if (docQuery) docQuery.addEventListener('input', () => { ui.docQuery = docQuery.value; render(); });
+  const docFilter = $('#doc-filter');
+  if (docFilter) docFilter.addEventListener('change', () => { ui.docFilter = docFilter.value; render(); });
+  const docView = $('#doc-view');
+  if (docView) docView.addEventListener('click', () => { ui.docView = ui.docView === 'gallery' ? 'list' : 'gallery'; render(); });
   document.querySelectorAll('[data-guide]').forEach((button) => button.addEventListener('click', () => { ui.guide[button.dataset.guide] = !ui.guide[button.dataset.guide]; render(); }));
   document.querySelectorAll('[data-expand]').forEach((button) => button.addEventListener('click', () => {
     const target = $(`#${button.dataset.expand}`);
@@ -885,7 +1061,7 @@ function bindPage() {
   }));
   document.querySelectorAll('.clamp').forEach((element) => {
     const button = element.nextElementSibling;
-    if (button && button.classList.contains('more') && element.scrollHeight <= element.clientHeight + 2) button.hidden = true;
+    if (button && button.classList.contains('more') && !element.classList.contains('open') && element.scrollHeight <= element.clientHeight + 2) button.hidden = true;
   });
 }
 
@@ -984,6 +1160,8 @@ function searchResults(query) {
   if (!q || !state) return [];
   const doc = state.document;
   const hits = [];
+  for (const goal of doc.goals || []) if (`${goal.id} ${goal.statement}`.toLowerCase().includes(q)) hits.push(['goal', goal.statement, goal.id, `#/goal/${goal.id}`]);
+  for (const item of doc.work) if (`${item.id} ${item.task}`.toLowerCase().includes(q)) hits.push(['assignment', item.task, item.id, `#/work/${item.id}`]);
   for (const r of doc.requirements) if (`${r.id} ${r.statement}`.toLowerCase().includes(q)) hits.push(['requirement', r.id, r.statement, `#/requirement/${r.id}`]);
   for (const d of doc.documents) if (`${d.id} ${d.title} ${d.summary}`.toLowerCase().includes(q)) hits.push(['document', d.title, d.summary, `#/document/${d.id}`]);
   for (const role of doc.roles) if (`${role.id} ${role.title} ${role.mission}`.toLowerCase().includes(q)) hits.push(['role', role.title, role.mission, `#/role/${role.id}`]);
@@ -1041,6 +1219,8 @@ $('#session').addEventListener('change', () => {
   session = $('#session').value;
   history.replaceState(null, '', `?session=${encodeURIComponent(session)}#/overview`);
   ui.docCache.clear();
+  ui.docQuery = '';
+  ui.docFilter = 'all';
   listen();
   load();
 });

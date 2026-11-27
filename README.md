@@ -33,16 +33,20 @@ Add the [`atk-agents` skill](.agents/skills/atk-agents/SKILL.md) using your agen
 
 > Set up a team for my game idea: a melancholy bell-ringer explores a drowned town at night.
 
+For a fresh team, give the agent the project purpose and the first outcome you want. The agent can use that brief to create the team, propose roles and requirements, and assign the first task.
+
+Run `export_agents` in the intended team session to write its project instructions into `AGENTS.md` and `CLAUDE.md`. Refresh those files with the same command after upgrading atk-agents. A fresh agent conversation opened in that project can use the named session to resume matching work or assign a new item. Keep disposable validation projects under the OS temporary directory.
+
 ## Open the viewer
 
 Run `atk-agents` from your project directory. Open the printed URL in your browser. Pass `--session ID` to select a specific team at startup. The viewer follows saved changes and shows:
 
-- **Overview**: the concept, phase progress with topic coverage, counts for requirements, documents, team and gaps, what is waiting on you, and a coverage grid of pillars by role.
-- **Your decisions**: design documents that passed team review and wait for the product owner.
-- **Pillars** and **Team**: each pillar with the requirements that trace to it, and the reporting structure. Every role has a page with its mission, review questions, owned requirements, documents and open gaps.
+- **Overview** puts your review queue and active work first. **Project** holds the project description, progress, and the pillar-by-role coverage matrix.
+- **Review** shows pending decisions and decision history. Open a pending review to see the decision summary before the document.
+- **Pillars** shows which requirements trace to each pillar. **Team** lists roles and reporting lines, with playbooks and lessons in a separate view.
 - **Requirements**: a searchable, filterable list grouped by pillar, owner or status, with a detail pane showing acceptance criteria, ownership, traces, design documents, work, verification and open gaps.
-- **Documents**: cards with thumbnails and a full reading page. Markdown renders with tables and embedded project images, image files open directly, and tool sessions show their preview image. Raw HTML in documents is shown as text, and only image files inside the project are served.
-- **Work and decisions** and **Guide**: work items, conflict decisions and waivers, and open gaps grouped by the role expected to act. Routine info gaps are hidden by default.
+- **Documents** has a searchable list and an optional thumbnail gallery, both ordered by most recently added. The reader renders Markdown with tables, images, and links to related work and requirements.
+- **Work** separates goals from assignments. Open a goal to reach its deliverables and linked outputs. **Team checks** lists follow-ups by role. Routine checks are hidden by default.
 
 Every requirement, role, pillar and document links to the others, and each page has its own address, such as `#/requirement/eva`. Press `/` to search.
 

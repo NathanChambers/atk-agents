@@ -5,20 +5,28 @@ description: Set up and run a project team with atk-agents, including vision, pi
 
 Use `atk-agents-cli --project DIR --session ID` with JSON commands through stdin, `--command JSON` or `--file FILE`. Use MCP tools already attached to the intended project and session when available. For a stdio MCP host, launch `atk-agents-cli --mcp --project DIR --session ID`. Each session holds one team, stored under `.team/sessions/ID/`.
 
+## Starting a conversation
+
+- Read the project’s `AGENTS.md` for its project root and team session. Send `{"command":"status"}` to that session before doing work the team owns.
+- If the project names a team, inspect work and requirements and resume an open item that matches the request. Read its `brief` with `work` set. If there is no matching item, assign the requested work to its responsible role. Keep unrelated items open.
+- If the named team’s state is unavailable, check the project path and session ID and report what is missing. Create a fresh team when the user asks for one.
+- Put trial projects, generated fixtures, logs, and fresh-agent trials under the OS temporary directory. Keep durable findings linked to work in the owning project.
+
 ## How the tool guides you
 
-Every reply carries `gaps`: what the team is missing or has not verified. Each gap names the `rule`, the `target`, the `actor` role expected to act, the `ask` (define, derive, refine, decide, verify, review, reconcile, anticipate, split or export), the command to `submit`, and the `context` you need. Work blocking gaps first. Editing replies show the next gaps for the role that acted; read-only replies show counts only. Send `{"command":"help","topic":"link_document"}` (or any command name) for its exact fields and an example, and narrow `inspect` with `requirement`, `work`, `document`, `role` or `goal`. Send `{"command":"status"}` for every gap, or add `"role":"ID"` for one role's gaps.
+Every reply carries `gaps`: what the team is missing or has not verified. Each gap names the `rule`, the `target`, the `actor` role expected to act, the `ask` (define, derive, refine, decide, verify, review, reconcile, anticipate, split or export), the command to `submit`, and the `context` you need. Address gaps that block the current request first. Editing replies show the next gaps for the role that acted; read-only replies show counts only. Send `{"command":"help","topic":"link_document"}` (or any command name) for its exact fields and an example, and narrow `inspect` with `requirement`, `work`, `document`, `role` or `goal`. Send `{"command":"status"}` for every gap, or add `"role":"ID"` for one role's gaps.
 
 The tool checks structure and authority. It does not write content. You derive the concept, pillars, roles and requirements from the user's intent, the gap context and the principle each gap cites. When a gap does not fit the project, `waive` it with the role that decides and a reason, rather than inventing filler.
 
 ## Setting up a team
 
-1. `create_team` with `name`, `summary` and `template` (`game` is available). Send `rules` to read the template's roles, phases and principles.
+1. Send `create_team` with `name` and `summary`. A fresh team starts with no roles, so derive its composition from the project. Use `rules` to read the available phases and rules. Use a team package only if the user asks to import one.
 2. Derive 3 to 5 pillars with `set_pillar`. A pillar is short and opinionated enough to reject an idea.
-3. Add roles with `set_role`, adapting the suggested template role in the gap context to this project. Exactly one role has no `reports_to`. Give every role a `mission` and `review_focus` questions.
+3. Add roles with `set_role`. Exactly one role has no `reports_to`. Give every role a `mission` and `review_focus` questions. Proceed from the information the user supplied and ask only about decisions that materially change direction or ownership.
 4. For each pillar, derive requirements with `propose_requirements`, using `by` as the proposing role. Set `owner`, `pillar` or `parent`, `priority` and `acceptance`. Prefer acceptance with `"method":"measure"` that another role can check with ATK tools, such as atk-audio measurements, atk-mesh captures or atk-ui renders.
-5. Rule on proposals with `decide_requirement`, acting as the approver the gap names. A role cannot rule on its own proposal.
+5. Rule on proposals with `decide_requirement`, using the approver and ceremony from the live session. Use separate proposer and approver roles when the rules require it.
 6. When two requirements conflict, list them in `conflicts_with` and resolve with `decide`, acting as the arbiter the gap names.
+7. Run `export_agents` once the team is usable so a fresh conversation can discover it. If the user requested a first task, assign it and proceed within scope. Report material gaps and approval decisions waiting on the user.
 
 ## Growing requirements
 
@@ -35,10 +43,10 @@ When the user asks for something larger than one task, such as "concept the worl
 
 1. `create_goal` with `id`, `kind`, `statement` and `by`, the role that leads it. Send `rules` to see the template's goal kinds and their deliverables, or use kind `custom`.
 2. The reply and the `goal.plan` gaps list each deliverable with its owning role, its contributors, its method (`image-gen`, `atk-vector`, `atk-audio`, `atk-mesh` or `document`) and the candidate requirements.
-3. For each deliverable, `assign_work` with `goal`, `deliverable`, the owning role or a contributor, a `task`, and the requirements it serves. The tool refuses roles that are not responsible for that deliverable. Waive a deliverable that does not apply, with a reason.
+3. Assign each deliverable with its `goal`, owning role or contributor, `task`, and accepted requirements. Set `deliverable` for a named deliverable from the goal kind. For a custom goal, define the deliverables as work items and omit `deliverable`. Waive an inapplicable named deliverable with a reason.
 4. The reply's `brief` is built from that role's expertise: its mission, domains and review questions, the deliverable's definition of done, the contributors to consult, canon facts, the requirements, approved designs, references and the method's recipe. Produce the work by following the brief, acting as that role.
 5. Run `schedule` to group open work into waves. Deliverables list what they come `after` in the template, and `depends_on` adds explicit work dependencies. Start every item in the first wave at the same time, one subagent per item acting as its role from `brief` with `work` set. Start the next wave once the earlier work is accepted. Blocked work raises `work.blocked` gaps naming what it waits for.
-6. `close_goal` when the `goal.complete` gap appears.
+6. When `goal.complete` appears, link usable outputs, record decisions, and assign supported follow-ups or record their deferral. Then `close_goal`.
 
 Record binding facts of the setting, such as physics, environment and history, as a `canon` document. Every brief includes canon in full, so prompts and designs share one set of facts.
 
