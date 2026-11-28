@@ -1,4 +1,4 @@
-use crate::{Document, DocumentKind, DocumentPurpose, DocumentStatus, GoalStatus, LessonStatus, Method, PRODUCT_OWNER, Priority, Ruling, Status, Template, WorkStatus, content_hash, read_document_file, render::agent_files, requirement_fingerprint, rule_principle};
+use crate::{Document, DocumentKind, DocumentPurpose, DocumentStatus, GoalClosureBlocker, GoalStatus, LessonStatus, Method, PRODUCT_OWNER, Priority, Ruling, Status, Template, WorkStatus, content_hash, read_document_file, render::agent_files, rule_principle};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
@@ -47,7 +47,7 @@ pub fn gaps(document: &Document, project: &Path) -> Vec<Gap> {
     phase_gaps(document, template, &mut finder);
     design_coverage_gaps(document, template, &mut finder);
     design_document_gaps(document, project, &mut finder);
-    goal_gaps(document, template, &mut finder);
+    goal_gaps(document, project, &mut finder);
     work_gaps(document, &mut finder);
     lesson_gaps(document, &mut finder);
     playbook_gaps(document, &mut finder);
@@ -394,7 +394,7 @@ fn design_document_gaps(document: &Document, project: &Path, finder: &mut Finder
                 finder.add("document.approval", target.clone(), PRODUCT_OWNER.to_owned(), Severity::Warning, "decide", "approve_document", message, json!({"document":summary,"reviews":linked.reviews}));
             }
             DocumentStatus::Approved => {
-                let changes = approval_drift(document, linked, file_text.as_deref());
+                let changes = document.approval_drift(linked, file_text.as_deref());
                 if changes.is_empty() == false {
                     let message = format!("'{}' was approved, but {} changed since. Revise it, then have it reviewed and approved again.", linked.title, changes.join(", "));
                     finder.add("document.stale", target.clone(), linked.owner.clone(), Severity::Warning, "refine", "review_document", message, json!({"document":summary,"changed":changes}));
@@ -402,27 +402,6 @@ fn design_document_gaps(document: &Document, project: &Path, finder: &mut Finder
             }
         }
     }
-}
-
-fn approval_drift(document: &Document, linked: &crate::DesignDocument, file_text: Option<&str>) -> Vec<String> {
-    let mut changes = Vec::new();
-    for id in &linked.covers {
-        let key = format!("requirement:{id}");
-        let current = document.requirement(id).ok();
-        let rejected = current.is_some_and(|requirement| requirement.status == Status::Rejected);
-        let fingerprint = current.map(requirement_fingerprint);
-        if rejected == true || linked.approved_against.get(&key) != fingerprint.as_ref() {
-            changes.push(format!("requirement {id}"));
-        }
-    }
-
-    if let Some(text) = file_text {
-        let edited = linked.approved_against.get("file") != Some(&content_hash(text));
-        if edited == true {
-            changes.push(format!("the file {}", linked.location));
-        }
-    }
-    changes
 }
 
 // ---------------------------------------------------------------- Lessons
@@ -529,27 +508,33 @@ fn process_gaps(document: &Document, template: &Template, finder: &mut Finder) {
 
 // ---------------------------------------------------------------- Goals
 
-fn goal_gaps(document: &Document, template: &Template, finder: &mut Finder) {
+fn goal_gaps(document: &Document, project: &Path, finder: &mut Finder) {
     for goal in document.goals.iter().filter(|goal| goal.status == GoalStatus::Open) {
-        let work: Vec<_> = document.work.iter().filter(|item| item.goal.as_deref() == Some(goal.id.as_str())).collect();
-        let Some(kind) = template.goal_kind(&goal.kind) else {
-            if work.is_empty() {
-                let message = format!("Goal '{}' has no work yet. Break it into deliverables and assign each to the role responsible, with goal set.", goal.statement);
-                finder.add("goal.plan", format!("goal:{}", goal.id), goal.by.clone(), Severity::Warning, "delegate", "assign_work", message, json!({"goal":goal.id,"statement":goal.statement}));
-            }
-            complete_gap(goal, &work, true, finder);
+        let target = format!("goal:{}", goal.id);
+        let blockers = document.goal_closure_blockers(project, goal);
+        if blockers.is_empty() {
+            let message = format!("Required work, verification and approvals for '{}' are complete. Close the goal with close_goal, noting what it produced.", goal.statement);
+            finder.add("goal.complete", target, goal.by.clone(), Severity::Info, "decide", "close_goal", message, json!({"goal":goal.id}));
             continue;
-        };
+        }
 
-        let mut planned_all = true;
-        for deliverable in &kind.deliverables {
-            let planned = work.iter().any(|item| item.deliverable.as_deref() == Some(deliverable.id.as_str()));
-            let target = format!("goal:{}/{}", goal.id, deliverable.id);
-            if planned == true || document.is_waived("goal.plan", &target) == true {
-                continue;
+        let unfinished = blockers.iter().any(|blocker| matches!(blocker, GoalClosureBlocker::NoWork | GoalClosureBlocker::Unassigned(_) | GoalClosureBlocker::Unaccepted(_)));
+        if unfinished == false {
+            let reasons: Vec<_> = blockers.iter().map(GoalClosureBlocker::message).collect();
+            let message = format!("Goal '{}' cannot close yet. {}", goal.statement, reasons.join(". "));
+            finder.add("goal.blocked", target.clone(), goal.by.clone(), Severity::Blocking, "resolve blockers", "status", message, json!({"goal":goal.id,"blockers":reasons}));
+        }
+
+        for blocker in blockers {
+            if matches!(blocker, GoalClosureBlocker::NoWork) {
+                let message = format!("Goal '{}' has no work yet. Break it into deliverables and assign each to the role responsible, with goal set.", goal.statement);
+                finder.add("goal.plan", target.clone(), goal.by.clone(), Severity::Warning, "delegate", "assign_work", message, json!({"goal":goal.id,"statement":goal.statement}));
             }
 
-            planned_all = false;
+            let GoalClosureBlocker::Unassigned(deliverable) = blocker else {
+                continue;
+            };
+
             let team_has_owner = document.roles.iter().any(|role| role.id == deliverable.owner);
             let candidates: Vec<_> = document.requirements.iter().filter(|requirement| matches!(requirement.status, Status::Accepted | Status::Failed | Status::Verified) && deliverable.involves(&requirement.owner)).map(|requirement| requirement.id.as_str()).collect();
             let mut message = format!("'{}' needs {}: {} Assign it to {} with goal and deliverable set; the brief carries that role's expertise and the {} recipe.", goal.statement, deliverable.title, deliverable.purpose, deliverable.owner, deliverable.method);
@@ -557,20 +542,10 @@ fn goal_gaps(document: &Document, template: &Template, finder: &mut Finder) {
                 message = format!("{message} The team has no {}: add the role, or waive this deliverable with a reason.", deliverable.owner);
             }
             let context = json!({"goal":goal.id,"deliverable":deliverable,"candidate_requirements":candidates});
+            let target = format!("goal:{}/{}", goal.id, deliverable.id);
             finder.add("goal.plan", target, goal.by.clone(), Severity::Warning, "delegate", "assign_work", message, context);
         }
-        complete_gap(goal, &work, planned_all, finder);
     }
-}
-
-fn complete_gap(goal: &crate::Goal, work: &[&crate::WorkItem], planned_all: bool, finder: &mut Finder) {
-    let finished = work.is_empty() == false && work.iter().all(|item| item.status == WorkStatus::Accepted);
-    if planned_all == false || finished == false {
-        return;
-    }
-
-    let message = format!("Every deliverable for '{}' is accepted. Close the goal with close_goal, noting what it produced.", goal.statement);
-    finder.add("goal.complete", format!("goal:{}", goal.id), goal.by.clone(), Severity::Info, "decide", "close_goal", message, json!({"goal":goal.id}));
 }
 
 // ---------------------------------------------------------------- Work and export
@@ -592,6 +567,13 @@ fn work_gaps(document: &Document, finder: &mut Finder) {
 
     for item in document.work.iter().filter(|item| item.status == WorkStatus::Submitted) {
         let reviewer = document.role(&item.role).ok().and_then(|role| role.reports_to.clone()).unwrap_or_default();
+        let blockers = document.blockers(item);
+        if blockers.is_empty() == false {
+            let message = format!("'{}' was submitted but cannot be accepted until {}.", item.task, blockers.join(", "));
+            finder.add("work.blocked", format!("work:{}", item.id), reviewer.clone(), Severity::Warning, "wait", "schedule", message, json!({"work":item.id,"blocked_by":blockers}));
+            continue;
+        }
+
         let message = format!("{} submitted '{}'. {reviewer} or a requirement owner should accept it or send it back with notes.", item.role, item.task);
         finder.add("work.review", format!("work:{}", item.id), reviewer.clone(), Severity::Warning, "review", "review_work", message, json!({"work":item.id,"evidence":item.evidence,"reviewer":reviewer}));
     }

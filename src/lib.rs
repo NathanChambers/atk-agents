@@ -1373,7 +1373,14 @@ impl Document {
         }
 
         if let Some(work) = &verification.work {
-            self.work_index(work)?;
+            let item = &self.work[self.work_index(work)?];
+            if item.requirements.iter().any(|requirement| requirement == id) == false {
+                return Err(format!("Work '{work}' does not cover requirement '{id}'").into());
+            }
+
+            if verification.verdict == Verdict::Pass && item.status == WorkStatus::Open {
+                return Err(format!("Work '{work}' must be submitted before it can pass verification").into());
+            }
         }
 
         let requirement = &mut self.requirements[index];
@@ -1554,6 +1561,28 @@ impl Document {
             snapshot.insert("file".into(), content_hash(&text));
         }
         Ok(snapshot)
+    }
+
+    pub(crate) fn approval_drift(&self, document: &DesignDocument, file_text: Option<&str>) -> Vec<String> {
+        let mut changes = Vec::new();
+        for id in &document.covers {
+            let key = format!("requirement:{id}");
+            let current = self.requirement(id).ok();
+            let rejected = current.is_some_and(|requirement| requirement.status == Status::Rejected);
+            let fingerprint = current.map(requirement_fingerprint);
+            if rejected == true || document.approved_against.get(&key) != fingerprint.as_ref() {
+                changes.push(format!("requirement {id}"));
+            }
+        }
+
+        if document.kind == DocumentKind::File && document.approved_against.get("file") != file_text.map(content_hash).as_ref() {
+            changes.push(format!("the file {}", document.location));
+        }
+
+        if document.auto_approved && self.needs_product_owner(document) {
+            changes.push("the approval policy".to_owned());
+        }
+        changes
     }
 }
 
@@ -1841,6 +1870,28 @@ fn read_existing(path: &Path) -> Result<Option<String>> {
 
 // ---------------------------------------------------------------- Work edits
 
+pub(crate) enum GoalClosureBlocker<'a> {
+    NoWork,
+    Unassigned(&'a Deliverable),
+    Unaccepted(&'a WorkItem),
+    Dependencies(&'a WorkItem, Vec<String>),
+    Verification(&'a Requirement),
+    Approval(&'a DesignDocument),
+}
+
+impl GoalClosureBlocker<'_> {
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::NoWork => "no assigned work".to_owned(),
+            Self::Unassigned(deliverable) => format!("required deliverable '{}' is unassigned", deliverable.id),
+            Self::Unaccepted(work) => format!("work '{}' has not been accepted", work.id),
+            Self::Dependencies(work, blockers) => format!("work '{}' still waits for {}", work.id, blockers.join(", ")),
+            Self::Verification(requirement) => format!("requirement '{}' needs an independent passing verification for this goal", requirement.id),
+            Self::Approval(document) => format!("design '{}' needs current approval", document.id),
+        }
+    }
+}
+
 impl Document {
     pub fn create_goal(&mut self, id: String, kind: String, statement: String, by: String) -> Result<()> {
         if self.goals.iter().any(|goal| goal.id == id) {
@@ -1851,20 +1902,86 @@ impl Document {
         self.validate()
     }
 
+    pub(crate) fn goal_closure_blockers(&self, project: &Path, goal: &Goal) -> Vec<GoalClosureBlocker<'_>> {
+        let work: Vec<_> = self.work.iter().filter(|item| item.goal.as_deref() == Some(goal.id.as_str())).collect();
+        let mut blockers = Vec::new();
+        if let Some(kind) = self.template().goal_kind(&goal.kind) {
+            for deliverable in &kind.deliverables {
+                let assigned = work.iter().any(|item| item.deliverable.as_deref() == Some(deliverable.id.as_str()));
+                let target = format!("goal:{}/{}", goal.id, deliverable.id);
+                if assigned == false && self.is_waived("goal.plan", &target) == false {
+                    blockers.push(GoalClosureBlocker::Unassigned(deliverable));
+                }
+            }
+        } else if work.is_empty() {
+            blockers.push(GoalClosureBlocker::NoWork);
+        }
+
+        for item in &work {
+            if item.status != WorkStatus::Accepted {
+                blockers.push(GoalClosureBlocker::Unaccepted(item));
+                continue;
+            }
+
+            let dependencies = self.blockers(item);
+            if dependencies.is_empty() == false {
+                blockers.push(GoalClosureBlocker::Dependencies(item, dependencies));
+            }
+        }
+
+        let scoped: HashSet<_> = work.iter().flat_map(|item| &item.requirements).collect();
+        for requirement in &self.requirements {
+            let required = scoped.contains(&requirement.id) && requirement.priority == Priority::Must && Self::is_live(requirement) && requirement.acceptance.is_empty() == false;
+            if required == false {
+                continue;
+            }
+
+            let current_pass = requirement.verifications.last().is_some_and(|verification| {
+                let goal_work = verification.work.as_deref().is_none_or(|id| work.iter().any(|item| item.id == id && item.requirements.contains(&requirement.id)));
+                verification.verdict == Verdict::Pass && verification.evidence.is_empty() == false && goal_work
+            });
+            if requirement.status != Status::Verified || current_pass == false {
+                blockers.push(GoalClosureBlocker::Verification(requirement));
+            }
+        }
+
+        for document in &self.documents {
+            let goal_work = document.work.as_deref().is_some_and(|id| work.iter().any(|item| item.id == id));
+            if goal_work == false || document.purpose.needs_approval() == false {
+                continue;
+            }
+
+            if document.status != DocumentStatus::Approved {
+                blockers.push(GoalClosureBlocker::Approval(document));
+                continue;
+            }
+
+            let file_text = if document.kind == DocumentKind::File { read_document_file(project, &document.location).ok().flatten() } else { None };
+            let file_missing = document.kind == DocumentKind::File && file_text.is_none();
+            if file_missing || self.approval_drift(document, file_text.as_deref()).is_empty() == false {
+                blockers.push(GoalClosureBlocker::Approval(document));
+            }
+        }
+        blockers
+    }
+
+    /// Close a goal using the current working directory to resolve project files.
     pub fn close_goal(&mut self, id: &str, by: &str, note: String) -> Result<()> {
+        self.close_goal_in_project(Path::new("."), id, by, note)
+    }
+
+    pub fn close_goal_in_project(&mut self, project: &Path, id: &str, by: &str, note: String) -> Result<()> {
         let goal = self.goal(id)?;
         if self.has_authority(by, &goal.by) == false {
             return Err(format!("'{by}' has no authority over '{}', who leads this goal", goal.by).into());
         }
 
-        let mut planned = self.work.iter().filter(|item| item.goal.as_deref() == Some(id)).peekable();
-        if goal.kind == "custom" && planned.peek().is_none() {
-            return Err(format!("Goal '{id}' has no assigned work").into());
-        }
-
-        let unfinished: Vec<_> = planned.filter(|item| item.status != WorkStatus::Accepted).map(|item| item.id.clone()).collect();
-        if unfinished.is_empty() == false {
-            return Err(format!("Goal '{id}' still has unaccepted work: {}", unfinished.join(", ")).into());
+        if goal.status != GoalStatus::Closed {
+            let blockers = self.goal_closure_blockers(project, goal);
+            if blockers.is_empty() == false {
+                let reasons: Vec<_> = blockers.iter().map(GoalClosureBlocker::message).collect();
+                return Err(format!("Goal '{id}' cannot close: {}", reasons.join("; ")).into());
+            }
         }
 
         let index = self.goals.iter().position(|goal| goal.id == id).expect("goal exists");
@@ -1928,10 +2045,16 @@ impl Document {
             return Err(format!("Work item '{id}' is not open").into());
         }
 
+        let blockers = self.blockers(&self.work[index]);
+        if blockers.is_empty() == false {
+            return Err(format!("Cannot submit work '{id}' while it waits for {}", blockers.join(", ")).into());
+        }
+
         if evidence.is_empty() {
             return Err("Submit evidence for the acceptance criteria, such as captures, renders or measurements".into());
         }
 
+        self.invalidate_work_verifications(index);
         let item = &mut self.work[index];
         item.status = WorkStatus::Submitted;
         item.summary = summary;
@@ -1956,6 +2079,13 @@ impl Document {
             return Err(format!("'{by}' neither manages '{}' nor owns its requirements", item.role).into());
         }
 
+        if ruling == Ruling::Accept {
+            let blockers = self.blockers(item);
+            if blockers.is_empty() == false {
+                return Err(format!("Cannot accept work '{id}' while it waits for {}", blockers.join(", ")).into());
+            }
+        }
+
         let item = &mut self.work[index];
         item.status = match ruling {
             Ruling::Accept => WorkStatus::Accepted,
@@ -1964,6 +2094,7 @@ impl Document {
         item.reviewed_by = Some(by.to_owned());
         item.review_notes = notes;
         if ruling == Ruling::Reject {
+            self.invalidate_work_verifications(index);
             return Ok(Vec::new());
         }
 
@@ -1972,6 +2103,17 @@ impl Document {
             self.review_document(project, document, by, Ruling::Accept, format!("Reviewed together with work item {id}."))?;
         }
         Ok(pending)
+    }
+
+    fn invalidate_work_verifications(&mut self, index: usize) {
+        let item = &self.work[index];
+        for requirement in &mut self.requirements {
+            let covered = requirement.status == Status::Verified && item.requirements.contains(&requirement.id);
+            let same_delivery = requirement.verifications.last().is_some_and(|verification| verification.work.as_deref().is_none_or(|id| id == item.id));
+            if covered && same_delivery {
+                requirement.status = Status::Accepted;
+            }
+        }
     }
 
     pub fn auto_link_evidence(&mut self, project: &Path, id: &str) -> Result<Vec<String>> {

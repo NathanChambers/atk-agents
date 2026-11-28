@@ -140,8 +140,13 @@
     "source": "Work breakdown structure (PMI); RACI responsibility assignment"
   },
   {
+    "id": "goal.blocked",
+    "principle": "Goal closure follows accepted work, independent verification for required outcomes, and current approval for goal designs.",
+    "source": "Definition of Done"
+  },
+  {
     "id": "goal.complete",
-    "principle": "A goal closes when every deliverable has been accepted, so nothing is left half done.",
+    "principle": "A goal closes when all required deliverables, verification and approvals are complete.",
     "source": "Definition of Done"
   },
   {

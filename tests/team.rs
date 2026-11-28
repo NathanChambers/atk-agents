@@ -556,3 +556,140 @@ fn playbooks_distil_lessons_and_go_stale_when_lessons_change() {
     let package: Value = serde_json::from_str(&fs::read_to_string(root.join("art-team.json")).unwrap()).unwrap();
     assert_eq!(package["playbooks"][0]["lines"][0], "Merged rule.");
 }
+
+#[test]
+fn blocked_work_cannot_be_submitted_or_accepted() {
+    let root = fresh_project("readiness-dependency");
+    build_team(&root);
+    request(&root, json!([
+        {"command":"create_goal","id":"release","kind":"custom","statement":"Prepare a release","by":"creative-director"},
+        {"command":"assign_work","id":"draft","role":"art-director","task":"Make the draft","goal":"release"},
+        {"command":"assign_work","id":"package","role":"tech-lead","task":"Package the draft","goal":"release","depends_on":["draft"]},
+    ]), true);
+
+    let submit = json!({"command":"submit_work","id":"package","summary":"Ready","evidence":["Package report"]});
+    let blocked = request(&root, submit.clone(), false);
+    assert!(blocked["error"].as_str().unwrap().contains("waits for work draft"));
+    assert!(all_gap_rules(&root).contains(&"work.blocked@work:package".to_owned()));
+
+    let saved = atk_agents::session_dir(&root, "knell").unwrap().join("document.json");
+    let mut legacy: Value = serde_json::from_slice(&fs::read(&saved).unwrap()).unwrap();
+    let package = legacy["work"].as_array_mut().unwrap().iter_mut().find(|item| item["id"] == "package").unwrap();
+    package["status"] = json!("submitted");
+    package["evidence"] = json!(["Legacy package report"]);
+    fs::write(saved, serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+
+    let accept = json!({"command":"review_work","id":"package","by":"creative-director","ruling":"accept"});
+    let blocked = request(&root, accept.clone(), false);
+    assert!(blocked["error"].as_str().unwrap().contains("waits for work draft"));
+    assert!(all_gap_rules(&root).contains(&"work.blocked@work:package".to_owned()));
+    request(&root, json!({"command":"review_work","id":"package","by":"creative-director","ruling":"reject","notes":"Wait for the draft"}), true);
+
+    request(&root, json!([
+        {"command":"submit_work","id":"draft","summary":"Ready","evidence":["Draft report"]},
+        {"command":"review_work","id":"draft","by":"creative-director","ruling":"accept"},
+        submit,
+        accept,
+    ]), true);
+    assert!(all_gap_rules(&root).contains(&"goal.complete@goal:release".to_owned()));
+    request(&root, json!({"command":"close_goal","id":"release","by":"creative-director"}), true);
+}
+
+#[test]
+fn named_goal_requires_each_deliverable_or_waiver() {
+    let root = fresh_project("readiness-named");
+    build_team(&root);
+    request(&root, json!([
+        {"command":"create_goal","id":"world","kind":"world-concept","statement":"Design the world","by":"creative-director"},
+        {"command":"assign_work","id":"facts","role":"narrative-director","task":"Record the canon","goal":"world","deliverable":"canon-facts"},
+        {"command":"submit_work","id":"facts","summary":"Ready","evidence":["Canon report"]},
+        {"command":"review_work","id":"facts","by":"creative-director","ruling":"accept"},
+    ]), true);
+
+    let close = json!({"command":"close_goal","id":"world","by":"creative-director"});
+    let blocked = request(&root, close.clone(), false);
+    assert!(blocked["error"].as_str().unwrap().contains("required deliverable 'palette' is unassigned"));
+    assert!(all_gap_rules(&root).contains(&"goal.plan@goal:world/palette".to_owned()));
+
+    let kind = atk_agents::template("game").unwrap().goal_kind("world-concept").unwrap();
+    let waivers: Vec<_> = kind.deliverables.iter().filter(|deliverable| deliverable.id != "canon-facts").map(|deliverable| {
+        json!({"command":"waive","rule":"goal.plan","target":format!("goal:world/{}", deliverable.id),"by":"creative-director","reason":"This fixture only checks canon"})
+    }).collect();
+    request(&root, json!(waivers), true);
+    assert!(all_gap_rules(&root).contains(&"goal.complete@goal:world".to_owned()));
+    request(&root, close, true);
+}
+
+#[test]
+fn closure_checks_current_verification_and_goal_design_approval() {
+    let root = fresh_project("readiness-closure");
+    build_team(&root);
+    fs::write(root.join("design.md"), "# Goal design").unwrap();
+    request(&root, json!([
+        {"command":"propose_requirements","by":"art-director","requirements":[{"id":"shape","statement":"Retain the round silhouette.","owner":"art-director","pillar":"hand-made","priority":"must","acceptance":["Compare the outline with the reference."]}]},
+        {"command":"decide_requirement","id":"shape","by":"creative-director","ruling":"accept"},
+        {"command":"create_goal","id":"model","kind":"custom","statement":"Deliver the model","by":"creative-director"},
+        {"command":"assign_work","id":"form","role":"art-director","task":"Build the model","goal":"model","requirements":["shape"]},
+        {"command":"link_document","document":{"id":"design","title":"Goal design","owner":"art-director","kind":"file","location":"design.md","covers":["shape"],"work":"form"}},
+        {"command":"link_document","document":{"id":"background","title":"Unrelated draft","owner":"art-director","kind":"url","location":"https://example.invalid/ideas","covers":["shape"]}},
+        {"command":"submit_work","id":"form","summary":"Ready","evidence":["Design report"]},
+        {"command":"review_work","id":"form","by":"creative-director","ruling":"accept"},
+    ]), true);
+
+    let close = json!({"command":"close_goal","id":"model","by":"creative-director"});
+    let blocked = request(&root, close.clone(), false);
+    let error = blocked["error"].as_str().unwrap();
+    assert!(error.contains("requirement 'shape' needs an independent passing verification"), "{error}");
+    assert!(error.contains("design 'design' needs current approval"), "{error}");
+    assert!(error.contains("background") == false, "{error}");
+    let rules = all_gap_rules(&root);
+    assert!(rules.contains(&"goal.blocked@goal:model".to_owned()));
+    assert!(rules.contains(&"goal.complete@goal:model".to_owned()) == false);
+
+    request(&root, json!([
+        {"command":"verify","requirement":"shape","by":"qa-lead","verdict":"pass","evidence":["Outline measurement"],"work":"form"},
+        {"command":"approve_document","id":"design","ruling":"accept","notes":"Test product-owner approval"},
+    ]), true);
+    assert!(all_gap_rules(&root).contains(&"goal.complete@goal:model".to_owned()));
+    fs::write(root.join("design.md"), "# Changed after approval").unwrap();
+    let stale = request(&root, close.clone(), false);
+    assert!(stale["error"].as_str().unwrap().contains("design 'design' needs current approval"));
+    assert!(all_gap_rules(&root).contains(&"document.stale@document:design".to_owned()));
+
+    request(&root, json!([
+        {"command":"review_document","id":"design","by":"qa-lead","ruling":"accept"},
+        {"command":"approve_document","id":"design","ruling":"accept","notes":"Test approval of revision"},
+        close,
+    ]), true);
+    let goal = request(&root, json!({"command":"inspect","goal":"model"}), true);
+    assert_eq!(goal["result"]["goal"]["status"], "closed");
+}
+
+#[test]
+fn rejecting_a_verified_submission_requires_a_fresh_verdict() {
+    let root = fresh_project("readiness-rework-verification");
+    build_team(&root);
+    request(&root, json!([
+        {"command":"propose_requirements","by":"art-director","requirements":[{"id":"shape","statement":"Retain the round silhouette.","owner":"art-director","pillar":"hand-made","priority":"must","acceptance":["Compare the outline with the reference."]}]},
+        {"command":"decide_requirement","id":"shape","by":"creative-director","ruling":"accept"},
+        {"command":"create_goal","id":"model","kind":"custom","statement":"Deliver the model","by":"creative-director"},
+        {"command":"assign_work","id":"form","role":"art-director","task":"Build the model","goal":"model","requirements":["shape"]},
+    ]), true);
+
+    let verification = json!({"command":"verify","requirement":"shape","by":"qa-lead","verdict":"pass","evidence":["Outline measurement"],"work":"form"});
+    let early = request(&root, verification.clone(), false);
+    assert!(early["error"].as_str().unwrap().contains("must be submitted"));
+    let submit = json!({"command":"submit_work","id":"form","summary":"Ready","evidence":["Design report"]});
+    request(&root, json!([
+        submit.clone(),
+        verification.clone(),
+        {"command":"review_work","id":"form","by":"creative-director","ruling":"reject","notes":"Redo the outline"},
+        submit,
+        {"command":"review_work","id":"form","by":"creative-director","ruling":"accept"},
+    ]), true);
+
+    let close = json!({"command":"close_goal","id":"model","by":"creative-director"});
+    let unverified = request(&root, close.clone(), false);
+    assert!(unverified["error"].as_str().unwrap().contains("requirement 'shape' needs an independent passing verification"));
+    request(&root, json!([verification, close]), true);
+}

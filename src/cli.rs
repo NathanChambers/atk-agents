@@ -580,7 +580,7 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
             json!({"id":id,"kind":kind,"deliverables":deliverables})
         }
         Command::CloseGoal { id, by, note } => {
-            document.close_goal(&id, &by, note.unwrap_or_default())?;
+            document.close_goal_in_project(project, &id, &by, note.unwrap_or_default())?;
             json!({"id":id,"status":"closed"})
         }
         Command::AssignWork { id, role, task, requirements, goal, deliverable, method, depends_on } => {

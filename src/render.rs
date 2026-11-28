@@ -1,4 +1,4 @@
-use crate::{DesignDocument, Document, DocumentKind, DocumentPurpose, DocumentStatus, Method, Priority, Requirement, Result, Role, Status, WorkItem, read_document_file, recipe};
+use crate::{DesignDocument, Document, DocumentKind, DocumentPurpose, DocumentStatus, Method, Priority, Requirement, Result, Role, Status, WorkItem, WorkStatus, read_document_file, recipe};
 use serde_json::{Map, Value};
 use std::{fmt::Write, path::Path};
 
@@ -212,6 +212,9 @@ pub fn brief(document: &Document, project: &Path, role_id: &str, task: Option<&s
     } else {
         selected.iter().map(|id| document.requirement(id)).collect::<Result<_>>()?
     };
+    let related = related_requirements(document, &requirements);
+    let (dependencies, unplanned) = work.map(|item| document.dependencies(item)).unwrap_or_default();
+    let predecessors: Vec<_> = dependencies.iter().copied().filter(|item| item.status == WorkStatus::Accepted).collect();
 
     let mut text = String::new();
     writeln!(text, "# Brief for the {}\n", role.title).unwrap();
@@ -225,11 +228,14 @@ pub fn brief(document: &Document, project: &Path, role_id: &str, task: Option<&s
 
     if let Some(item) = work {
         write_goal(&mut text, document, item);
+        write_rework(&mut text, item);
     }
+    write_handoffs(&mut text, document, &predecessors);
+    write_waiting_on(&mut text, &dependencies, &unplanned);
 
     write_canon(&mut text, document, project);
 
-    let pillar_ids: Vec<&str> = requirements.iter().filter_map(|requirement| requirement.pillar.as_deref()).collect();
+    let pillar_ids: Vec<&str> = requirements.iter().chain(&related).filter_map(|requirement| requirement.pillar.as_deref()).collect();
     let pillars: Vec<_> = document.pillars.iter().filter(|pillar| pillar_ids.is_empty() || pillar_ids.contains(&pillar.id.as_str())).collect();
     if pillars.is_empty() == false {
         writeln!(text, "## Pillars to honour\n").unwrap();
@@ -247,7 +253,16 @@ pub fn brief(document: &Document, project: &Path, role_id: &str, task: Option<&s
         write_requirement(&mut text, document, requirement);
     }
 
-    let covering = |linked: &&DesignDocument| linked.covers.iter().any(|id| requirements.iter().any(|requirement| &requirement.id == id));
+    write_related_requirements(&mut text, &related);
+
+    let covering = |linked: &&DesignDocument| {
+        if predecessors.iter().any(|item| linked.work.as_deref() == Some(item.id.as_str())) {
+            return false;
+        }
+        let linked_to_work = work.is_some_and(|item| linked.work.as_deref() == Some(item.id.as_str()));
+        let linked_to_requirements = requirements.iter().chain(&related).any(|requirement| linked.covers.contains(&requirement.id));
+        linked_to_work || linked_to_requirements
+    };
     let designs: Vec<_> = document.documents.iter().filter(|linked| linked.purpose == DocumentPurpose::Design).filter(covering).collect();
     if designs.is_empty() == false {
         writeln!(text, "## Design documents\n").unwrap();
@@ -258,9 +273,6 @@ pub fn brief(document: &Document, project: &Path, role_id: &str, task: Option<&s
         text.push('\n');
     }
 
-    write_requirement_index(&mut text, document, &requirements);
-    write_design_record(&mut text, document, &designs_listed(document, &requirements));
-
     let references: Vec<_> = document.documents.iter().filter(|linked| linked.purpose == DocumentPurpose::Reference).filter(covering).collect();
     if references.is_empty() == false {
         writeln!(text, "## References\n\nInspiration and earlier exploration. Not binding.\n").unwrap();
@@ -269,6 +281,7 @@ pub fn brief(document: &Document, project: &Path, role_id: &str, task: Option<&s
         }
         text.push('\n');
     }
+    writeln!(text, "Use `inspect` with a requirement, work, or document ID for additional context.\n").unwrap();
 
     writeln!(text, "## Your expertise\n").unwrap();
     if role.domains.is_empty() == false {
@@ -310,36 +323,91 @@ pub fn brief(document: &Document, project: &Path, role_id: &str, task: Option<&s
     Ok(text)
 }
 
-fn designs_listed<'a>(document: &'a Document, requirements: &[&Requirement]) -> Vec<&'a str> {
-    let covering = |linked: &&DesignDocument| linked.covers.iter().any(|id| requirements.iter().any(|requirement| &requirement.id == id));
-    document.documents.iter().filter(|linked| linked.purpose == DocumentPurpose::Design).filter(covering).map(|linked| linked.id.as_str()).collect()
+fn related_requirements<'a>(document: &'a Document, in_scope: &[&Requirement]) -> Vec<&'a Requirement> {
+    document.requirements.iter().filter(|candidate| {
+        let assigned = in_scope.iter().any(|requirement| requirement.id == candidate.id);
+        let related = in_scope.iter().any(|requirement| {
+            let parent = requirement.parent.as_deref() == Some(candidate.id.as_str());
+            let dependency = requirement.depends_on.contains(&candidate.id);
+            let conflict = requirement.conflicts_with.contains(&candidate.id) || candidate.conflicts_with.contains(&requirement.id);
+            parent || dependency || conflict
+        });
+        assigned == false && related
+    }).collect()
 }
 
-fn write_requirement_index(text: &mut String, document: &Document, in_scope: &[&Requirement]) {
-    let others: Vec<_> = document.requirements.iter().filter(|requirement| matches!(requirement.status, Status::Accepted | Status::Verified | Status::Failed)).filter(|requirement| in_scope.iter().any(|scoped| scoped.id == requirement.id) == false).collect();
-    if others.is_empty() {
+fn write_related_requirements(text: &mut String, related: &[&Requirement]) {
+    if related.is_empty() {
         return;
     }
 
-    writeln!(text, "## Other accepted requirements\n\nNot your scope, but your work must not contradict them. Read one in full with `inspect` and `\"requirement\"`.\n").unwrap();
-    for requirement in others {
-        let statement: String = requirement.statement.chars().take(150).collect();
-        let more = if requirement.statement.chars().count() > 150 { "…" } else { "" };
-        writeln!(text, "- `{}` ({}): {statement}{more}", requirement.id, requirement.owner).unwrap();
+    writeln!(text, "## Related requirements\n").unwrap();
+    for requirement in related {
+        writeln!(text, "- `{}` ({}, {}): {}", requirement.id, requirement.owner, status_name(requirement.status), requirement.statement).unwrap();
     }
     text.push('\n');
 }
 
-fn write_design_record(text: &mut String, document: &Document, already: &[&str]) {
-    let approved: Vec<_> = document.documents.iter().filter(|linked| linked.purpose == DocumentPurpose::Design && linked.status == DocumentStatus::Approved && already.contains(&linked.id.as_str()) == false).collect();
-    if approved.is_empty() {
+fn write_rework(text: &mut String, item: &WorkItem) {
+    let notes = item.review_notes.trim();
+    if item.status != WorkStatus::Open || notes.is_empty() {
         return;
     }
 
-    writeln!(text, "## Approved design record\n\nEvery other approved design decision in the project. They are binding; read the ones that touch your work.\n").unwrap();
-    for linked in approved {
-        let summary: String = linked.summary.chars().take(160).collect();
-        writeln!(text, "- **{}** ({}): {summary}", linked.title, linked.location).unwrap();
+    if let Some(reviewer) = &item.reviewed_by {
+        writeln!(text, "## Review feedback\n\n`{reviewer}` requested changes to `{}`.\n\n{notes}\n", item.id).unwrap();
+    }
+}
+
+fn write_handoffs(text: &mut String, document: &Document, predecessors: &[&WorkItem]) {
+    if predecessors.is_empty() {
+        return;
+    }
+
+    writeln!(text, "## Accepted predecessor handoffs\n").unwrap();
+    for predecessor in predecessors {
+        writeln!(text, "### `{}` ({})\n", predecessor.id, predecessor.role).unwrap();
+        if predecessor.summary.trim().is_empty() == false {
+            writeln!(text, "{}\n", predecessor.summary.trim()).unwrap();
+        }
+        if let Some(reviewer) = &predecessor.reviewed_by {
+            writeln!(text, "Accepted by `{reviewer}`.").unwrap();
+            if predecessor.review_notes.trim().is_empty() == false {
+                writeln!(text, "{}", predecessor.review_notes.trim()).unwrap();
+            }
+            text.push('\n');
+        }
+
+        let linked_documents: Vec<_> = document.documents.iter().filter(|linked| linked.work.as_deref() == Some(predecessor.id.as_str()) && linked.purpose != DocumentPurpose::Canon).collect();
+        for linked in &linked_documents {
+            writeln!(text, "- **{}** ({}): {} (`{}`)", linked.title, document_status(linked), linked.location, linked.id).unwrap();
+        }
+        for evidence in &predecessor.evidence {
+            let already_listed = linked_documents.iter().any(|linked| {
+                let suffix = format!(" ({})", linked.id);
+                let path = evidence.strip_suffix(&suffix).unwrap_or(evidence).trim().trim_matches('`').replace('\\', "/");
+                path == linked.location.replace('\\', "/")
+            });
+            if already_listed == false {
+                writeln!(text, "- {evidence}").unwrap();
+            }
+        }
+        text.push('\n');
+    }
+}
+
+fn write_waiting_on(text: &mut String, dependencies: &[&WorkItem], unplanned: &[String]) {
+    let work: Vec<_> = dependencies.iter().filter(|item| item.status != WorkStatus::Accepted).collect();
+    if work.is_empty() && unplanned.is_empty() {
+        return;
+    }
+
+    writeln!(text, "## Waiting on\n").unwrap();
+    for item in work {
+        writeln!(text, "- Work `{}` needs acceptance.", item.id).unwrap();
+    }
+    for deliverable in unplanned {
+        writeln!(text, "- Deliverable `{deliverable}` needs a work assignment.").unwrap();
     }
     text.push('\n');
 }
@@ -505,9 +573,15 @@ fn write_requirement(text: &mut String, document: &Document, requirement: &Requi
         text.push('\n');
     }
 
+    if let Some(parent) = &requirement.parent {
+        writeln!(text, "Refines `{parent}`.\n").unwrap();
+    }
     let dependencies: Vec<_> = requirement.depends_on.iter().filter_map(|id| document.requirement(id).ok()).map(|found| format!("{} ({})", found.id, status_name(found.status))).collect();
     if dependencies.is_empty() == false {
         writeln!(text, "Depends on: {}\n", dependencies.join(", ")).unwrap();
+    }
+    if requirement.conflicts_with.is_empty() == false {
+        writeln!(text, "Conflicts with: {}\n", requirement.conflicts_with.join(", ")).unwrap();
     }
 
     if let Some(failure) = requirement.verifications.last().filter(|_| requirement.status == Status::Failed) {
@@ -516,14 +590,17 @@ fn write_requirement(text: &mut String, document: &Document, requirement: &Requi
 }
 
 fn write_document_line(text: &mut String, linked: &DesignDocument) {
-    let status = match (linked.purpose, linked.status) {
+    writeln!(text, "- **{}** ({}): {}", linked.title, document_status(linked), linked.location).unwrap();
+}
+
+fn document_status(linked: &DesignDocument) -> &'static str {
+    match (linked.purpose, linked.status) {
         (DocumentPurpose::Reference, _) => "reference only",
         (DocumentPurpose::Canon, _) => "canon",
         (_, DocumentStatus::Draft) => "draft",
         (_, DocumentStatus::Reviewed) => "reviewed, awaiting product owner",
         (_, DocumentStatus::Approved) => "approved",
-    };
-    writeln!(text, "- **{}** ({status}): {}", linked.title, linked.location).unwrap();
+    }
 }
 
 pub fn priority_name(priority: Priority) -> &'static str {
