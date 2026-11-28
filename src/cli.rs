@@ -1,6 +1,7 @@
 mod build_identity;
 #[allow(dead_code)]
 mod mcp;
+mod recording;
 
 use atk_agents::{DEFAULT_TEMPLATE, Document, DocumentInput, LessonInput, TeamPackage, WorkInput, recipe, recipe_methods, RequirementInput, RequirementPatch, Result, Role, Ruling, Verdict, Verification, brief, execution_brief, gap_summary, gaps, render_claude_agent, render_codex_agent, rule_catalog, session_dir, template};
 use serde::Deserialize;
@@ -197,6 +198,9 @@ define_commands! {
     Schedule {
         goal: Option<String>,
     },
+    GoalReadiness {
+        goal: String,
+    },
     LogWork {
         id: String,
         note: String,
@@ -279,7 +283,7 @@ define_commands! {
 
 impl Command {
     fn edits(&self) -> bool {
-        let reading = matches!(self, Command::Status { .. } | Command::Schedule { .. } | Command::Digest { .. } | Command::Inspect { .. } | Command::Brief { .. } | Command::RenderAgent { .. } | Command::Rules | Command::Help { .. });
+        let reading = matches!(self, Command::Status { .. } | Command::Schedule { .. } | Command::GoalReadiness { .. } | Command::Digest { .. } | Command::Inspect { .. } | Command::Brief { .. } | Command::RenderAgent { .. } | Command::Rules | Command::Help { .. });
         reading == false
     }
 }
@@ -289,6 +293,20 @@ impl Command {
 fn main() -> ExitCode {
     let mut arguments = env::args_os().skip(1);
     let flag = arguments.next();
+    if flag.as_deref().is_some_and(|flag| flag == "--replay") {
+        let result = match (arguments.next(), arguments.next()) {
+            (Some(path), None) => recording::replay(Path::new(&path), io::stdout().lock()),
+            _ => Err("Use --replay FILE as a standalone command".into()),
+        };
+        return match result {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{}", json!({"ok":false,"error":error.to_string()}));
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     let version = flag.is_some_and(|flag| flag == "--version" || flag == "-V") && arguments.next().is_none();
     if version {
         return match build_identity::print_version() {
@@ -303,12 +321,13 @@ fn main() -> ExitCode {
     let mcp_mode = env::args().any(|argument| argument == "--mcp");
     match run() {
         Ok(reply) => {
+            let failed = reply["ok"] == false;
             if env::args().any(|argument| argument == "--commands") {
                 println!("{reply}");
             } else if mcp_mode == false {
                 println!("{}", envelope(reply));
             }
-            ExitCode::SUCCESS
+            if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
         }
         Err(error) => {
             let reply = json!({"ok":false,"error":error.to_string()});
@@ -327,10 +346,15 @@ fn run() -> Result<Value> {
     let mut session = String::from("default");
     let mut input = None;
     let mut mcp_mode = false;
+    let mut debug = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--mcp" {
             mcp_mode = true;
+            continue;
+        }
+        if arg == "--debug" && debug == false {
+            debug = true;
             continue;
         }
 
@@ -339,7 +363,7 @@ fn run() -> Result<Value> {
         }
 
         if arg == "--help" || arg == "-h" {
-            return Ok(json!("atk-agents-cli [--project DIR] [--session ID] [--file FILE | --command JSON]; accepts JSON commands or arrays via stdin. Use --mcp for stdio MCP or --commands for machine-readable help. Use --version or -V for build identity."));
+            return Ok(json!("atk-agents-cli [--project DIR] [--session ID] [--file FILE | --command JSON]; accepts JSON commands or arrays via stdin. Use --mcp for stdio MCP, --commands for machine-readable help, or --debug to record commands and revisions. Use --replay FILE to read a recording and --version or -V for build identity."));
         }
 
         let value = args.next().ok_or("Missing option value")?;
@@ -352,16 +376,14 @@ fn run() -> Result<Value> {
         }
     }
 
-    if mcp_mode == true {
+    if mcp_mode {
         project = fs::canonicalize(&project)?;
         env::set_current_dir(&project)?;
+    }
+    let mut recording = if debug { Some(recording::Recording::create(&project, &session)?) } else { None };
+    if mcp_mode == true {
         let catalog = mcp_catalog();
-        mcp::serve("atk-agents", &catalog, true, |name, arguments| {
-            if name == "batch" {
-                mcp::batch_commands(arguments)?;
-            }
-            mcp_execute(&project, &session, name, arguments).map(envelope)
-        })?;
+        mcp::serve("atk-agents", &catalog, true, |name, arguments| execute_recorded(&project, &session, name, arguments, recording.as_mut(), true).map(envelope))?;
         return Ok(Value::Null);
     }
 
@@ -374,13 +396,41 @@ fn run() -> Result<Value> {
         }
     };
     let request: Value = serde_json::from_str(source.trim_start_matches('\u{feff}'))?;
-    Ok(mcp::call_local(request, "batch", |name, arguments| mcp_execute(&project, &session, name, arguments))?)
+    Ok(mcp::call_local(request, "batch", |name, arguments| execute_recorded(&project, &session, name, arguments, recording.as_mut(), false))?)
+}
+
+fn execute_recorded(project: &Path, session: &str, name: &str, arguments: &Value, recording: Option<&mut recording::Recording>, mcp_mode: bool) -> std::result::Result<Value, String> {
+    let execute = |revisions: &mut [Option<u64>; 2]| {
+        if mcp_mode && name == "batch" {
+            mcp::batch_commands(arguments)?;
+        }
+        mcp_execute(project, session, name, arguments, revisions)
+    };
+    let mut revisions = [None, None];
+    let Some(recording) = recording else {
+        return execute(&mut revisions);
+    };
+
+    recording.begin(name, arguments).map_err(|error| error.to_string())?;
+    let outcome = execute(&mut revisions);
+    let reply = match &outcome {
+        Ok(reply) => envelope(reply.clone()),
+        Err(error) => json!({"ok":false,"error":error}),
+    };
+    if let Err(error) = recording.finish(&reply, revisions) {
+        eprintln!("Could not record command outcome: {error}. Check the project before retrying.");
+    }
+    outcome
 }
 
 fn envelope(reply: Value) -> Value {
     let Value::Object(fields) = reply else {
         return json!({"ok":true,"result":reply});
     };
+
+    if fields.get("ok").is_some_and(|value| value == false) {
+        return Value::Object(fields);
+    }
 
     if fields.contains_key("result") == false {
         return json!({"ok":true,"result":fields});
@@ -392,48 +442,107 @@ fn envelope(reply: Value) -> Value {
     Value::Object(wrapped)
 }
 
-fn mcp_execute(project: &Path, session: &str, name: &str, arguments: &Value) -> std::result::Result<Value, String> {
-    let request = if name == "batch" {
-        arguments.get("commands").filter(|value| value.is_array()).cloned().ok_or("Expected commands array")?
+fn mcp_execute(project: &Path, session: &str, name: &str, arguments: &Value, revisions: &mut [Option<u64>; 2]) -> std::result::Result<Value, String> {
+    let batch = name == "batch";
+    let (commands, compact, dry_run) = if batch {
+        let compact = request_flag(arguments.get("compact"), "compact").map_err(|error| error.to_string())?.unwrap_or(false);
+        let dry_run = request_flag(arguments.get("dry_run"), "dry_run").map_err(|error| error.to_string())?.unwrap_or(false);
+        let commands = arguments.get("commands").and_then(Value::as_array).ok_or("Expected commands array")?;
+        (commands.to_vec(), compact, dry_run)
     } else {
-        mcp::native_command(name, arguments)?
+        (vec![mcp::native_command(name, arguments)?], false, false)
     };
-    execute_request(project, session, request).map_err(|error| error.to_string())
+
+    let mut reply = execute_request(project, session, commands, batch, compact, dry_run, revisions).map_err(|error| error.to_string())?;
+    if dry_run {
+        reply["dry_run"] = json!(true);
+        reply["document_saved"] = json!(false);
+    }
+    Ok(reply)
 }
 
 fn mcp_catalog() -> Vec<Value> {
     let definitions = command_catalog();
-    let mut tools: Vec<_> = definitions.as_object().unwrap().iter().map(|(name, schema)| mcp::tool(name, schema.clone())).collect();
+    let mut tools: Vec<_> = definitions.as_object().unwrap().iter().map(|(name, schema)| {
+        let mut schema = schema.clone();
+        schema["properties"]["compact"] = json!({"type":"boolean","description":"Use a concise command result and automatic gaps."});
+        mcp::tool(name, schema)
+    }).collect();
     tools.push(mcp::batch_tool("batch"));
     tools
 }
 
 // ---------------------------------------------------------------- Execution
 
-fn execute_request(project: &Path, session: &str, request: Value) -> Result<Value> {
-    let batch = request.is_array();
-    let commands: Vec<Command> = if batch { serde_json::from_value(request)? } else { vec![serde_json::from_value(request)?] };
+fn request_flag(value: Option<&Value>, name: &str) -> Result<Option<bool>> {
+    match value {
+        None => Ok(None),
+        Some(value) => value.as_bool().map(Some).ok_or_else(|| format!("{name} must be a boolean").into()),
+    }
+}
 
-    let status_only = matches!(commands.as_slice(), [Command::Status { .. }]);
+fn command_failure(batch: bool, index: usize, name: Option<&str>, error: &dyn std::error::Error) -> Value {
+    let mut reply = json!({"ok":false,"error":error.to_string()});
+    if batch {
+        reply["failed_command"] = json!(index + 1);
+        reply["document_saved"] = json!(false);
+        if let Some(name) = name {
+            reply["command"] = json!(name);
+        }
+    }
+    reply
+}
+
+fn execute_request(project: &Path, session: &str, requests: Vec<Value>, batch: bool, compact: bool, dry_run: bool, revisions: &mut [Option<u64>; 2]) -> Result<Value> {
+    let mut commands = Vec::with_capacity(requests.len());
+    for (index, mut request) in requests.into_iter().enumerate() {
+        let name = request.get("command").and_then(Value::as_str).filter(|name| !name.is_empty()).map(str::to_owned);
+        let compact_flag = request.as_object_mut().and_then(|fields| fields.remove("compact"));
+        let parsed = request_flag(compact_flag.as_ref(), "compact").and_then(|flag| {
+            let command: Command = serde_json::from_value(request)?;
+            Ok((flag.unwrap_or(compact), command))
+        });
+        match parsed {
+            Ok((compact, command)) => commands.push((name, compact, command)),
+            Err(error) => return Ok(command_failure(batch, index, name.as_deref(), error.as_ref())),
+        }
+    }
+
+    let status_only = matches!(commands.as_slice(), [(_, _, Command::Status { .. })]);
+    let compact_gaps = if batch { compact } else { commands[0].1 };
     let dir = session_dir(project, session)?;
-    let editing = commands.iter().any(Command::edits);
-    let _lock = if editing { Some(Document::lock_session(&dir)?) } else { None };
+    let editing = commands.iter().any(|(_, _, command)| command.edits());
+    let _lock = if editing && !dry_run { Some(Document::lock_session(&dir)?) } else { None };
     let mut document = if dir.join("document.json").try_exists()? { Some(Document::load(&dir)?) } else { None };
+    let loaded_revision = document.as_ref().map(|document| document.revision);
+    *revisions = [loaded_revision, loaded_revision];
 
-    let mut replies = Vec::new();
+    let mut replies = Vec::with_capacity(commands.len());
     let mut exports = Vec::new();
     let mut actor = None;
-    for command in commands {
+    for (index, (name, compact, command)) in commands.into_iter().enumerate() {
         actor = command_actor(&command, document.as_ref()).or(actor);
-        replies.push(apply(project, session, &mut document, command, &mut exports)?);
+        let mut export = None;
+        match apply(project, session, &mut document, command, &mut export, compact, dry_run) {
+            Ok(reply) => replies.push(reply),
+            Err(error) => return Ok(command_failure(batch, index, name.as_deref(), error.as_ref())),
+        }
+        if let Some(plan) = export {
+            exports.push((index, name, plan));
+        }
     }
 
-    for plan in &exports {
-        plan.apply(project)?;
-    }
+    if !dry_run {
+        for (index, name, plan) in exports {
+            if let Err(error) = plan.apply(project) {
+                return Ok(command_failure(batch, index, name.as_deref(), error.as_ref()));
+            }
+        }
 
-    if let (true, Some(document)) = (editing, document.as_mut()) {
-        document.save(&dir)?;
+        if let (true, Some(document)) = (editing, document.as_mut()) {
+            document.save(&dir)?;
+            revisions[1] = Some(document.revision);
+        }
     }
 
     let result = if batch { json!(replies) } else { replies.remove(0) };
@@ -445,7 +554,8 @@ fn execute_request(project: &Path, session: &str, request: Value) -> Result<Valu
         return Ok(json!({"result":result,"gaps":missing_team_gaps(session)}));
     };
     let found = gaps(document, project);
-    Ok(json!({"result":result,"revision":document.revision,"gaps":gap_summary(&found, actor.as_deref(), editing)}))
+    let summary = if compact_gaps { compact_gap_summary(&found, actor.as_deref(), editing) } else { gap_summary(&found, actor.as_deref(), editing) };
+    Ok(json!({"result":result,"revision":document.revision,"gaps":summary}))
 }
 
 fn command_actor(command: &Command, document: Option<&Document>) -> Option<String> {
@@ -469,7 +579,24 @@ fn missing_team_gaps(session: &str) -> Value {
     json!({"open":1,"blocking":1,"warnings":0,"next":[{"rule":"team.missing","target":"team","severity":"blocking","ask":"define","message":message,"submit":"create_team"}]})
 }
 
-fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Command, exports: &mut Vec<atk_agents::ExportPlan>) -> Result<Value> {
+fn compact_gap_summary(found: &[atk_agents::Gap], actor: Option<&str>, include_next: bool) -> Value {
+    let mut summary = gap_summary(found, actor, false);
+    if include_next == false {
+        return summary;
+    }
+
+    let limit = if actor.is_some() { 5 } else { 3 };
+    let next: Vec<_> = found.iter().filter(|gap| actor.is_none_or(|role| gap.actor == role)).take(limit).map(|gap| {
+        json!({"rule":gap.rule,"target":gap.target,"actor":gap.actor,"severity":gap.severity,"ask":gap.ask,"submit":gap.submit})
+    }).collect();
+    summary["next"] = json!(next);
+    if let Some(role) = actor {
+        summary["for_role"] = json!(role);
+    }
+    summary
+}
+
+fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Command, export: &mut Option<atk_agents::ExportPlan>, compact: bool, dry_run: bool) -> Result<Value> {
     if let Command::CreateTeam { name, package, summary } = command {
         if slot.is_some() {
             return Err(format!("Session '{session}' already has a team. Use set_project to change it").into());
@@ -528,10 +655,13 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
         Command::ExportTeam { name, path, description } => {
             let package = document.team_package(&name, description.unwrap_or_default())?;
             let file = project.join(&path);
-            if let Some(parent) = file.parent() {
-                fs::create_dir_all(parent)?;
+            let content = serde_json::to_vec_pretty(&package)?;
+            if !dry_run {
+                if let Some(parent) = file.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(&file, content)?;
             }
-            fs::write(&file, serde_json::to_vec_pretty(&package)?)?;
             json!({"path":file,"roles":package.roles.len(),"lessons":package.lessons.len(),"goal_kinds":package.template.goals.len()})
         }
         Command::SetProject { name, summary, phase, ceremony } => {
@@ -594,6 +724,11 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
         Command::AssignWork { id, role, task, requirements, goal, deliverable, method, depends_on } => {
             document.assign(WorkInput { id: id.clone(), role: role.clone(), task, requirements: requirements.unwrap_or_default(), goal, deliverable, method, depends_on: depends_on.unwrap_or_default() })?;
             let item = document.work.iter().find(|item| item.id == id).expect("assigned work");
+            if compact == true {
+                let brief_request = json!({"command":"brief","work":id,"format":"execution"});
+                return Ok(json!({"id":id,"method":item.method,"status":item.status,"brief_request":brief_request}));
+            }
+
             let text = brief(document, project, &role, None, &[], Some(item))?;
             json!({"id":id,"method":item.method,"brief":text})
         }
@@ -646,7 +781,7 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
             let plan = document.plan_export(project, session, overwrite.unwrap_or(false))?;
             let written: Vec<_> = plan.write.iter().map(|(path, _)| path.clone()).collect();
             let reply = json!({"written":written,"unchanged":plan.unchanged,"deleted":plan.delete,"kept_modified":plan.kept_modified});
-            exports.push(plan);
+            *export = Some(plan);
             reply
         }
         Command::Status { role } => {
@@ -658,11 +793,14 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
         }
         Command::Schedule { goal } => {
             let (waves, blocked) = document.schedule(goal.as_deref());
+            let runnable: Vec<_> = waves.first().into_iter().flatten().map(|item| item.id.as_str()).collect();
             let describe = |item: &atk_agents::WorkItem| json!({"id":item.id,"role":item.role,"task":item.task,"goal":item.goal,"deliverable":item.deliverable,"method":item.method,"status":item.status});
             let waves: Vec<_> = waves.iter().enumerate().map(|(position, wave)| json!({"wave":position + 1,"parallel":wave.len(),"work":wave.iter().map(|item| describe(item)).collect::<Vec<_>>()})).collect();
             let blocked: Vec<_> = blocked.iter().map(|item| json!({"id":item.id,"role":item.role,"blocked_by":document.blockers(item)})).collect();
-            json!({"waves":waves,"blocked":blocked,"guidance":"Run every open item in wave 1 at the same time, one subagent per item, each acting as its role from brief with work set. Start the next wave once the earlier wave's work is accepted."})
+            let pending_reviews = document.pending_work_reviews(goal.as_deref());
+            json!({"waves":waves,"blocked":blocked,"runnable":runnable,"pending_reviews":pending_reviews,"guidance":"Run the runnable items at the same time, one subagent per item, each acting as its role from brief with work set. Review submitted items and refresh the schedule after work is accepted."})
         }
+        Command::GoalReadiness { goal } => document.goal_readiness(project, &goal)?,
         Command::Digest { goal } => digest_reply(document, goal.as_deref()),
         Command::Inspect { requirement, work, document: linked, role, goal } => inspect_reply(document, requirement, work, linked, role, goal)?,
         Command::Brief { role, work, task, requirements, format } => {
@@ -756,6 +894,7 @@ fn command_example(name: &str) -> Option<Value> {
         "create_goal" => json!({"command":"create_goal","id":"world","kind":"world-concept","statement":"Concept the world","by":"creative-director"}),
         "assign_work" => json!({"command":"assign_work","id":"world-palette","role":"art-director","task":"Fix the world palette","goal":"world","deliverable":"palette","requirements":["grounded-near-future"],"depends_on":[]}),
         "schedule" => json!({"command":"schedule","goal":"world"}),
+        "goal_readiness" => json!({"command":"goal_readiness","goal":"world"}),
         "brief" => json!({"command":"brief","work":"world-palette"}),
         "log_work" => json!({"command":"log_work","id":"world-palette","note":"Exported the first sheet; checking colour-blind readability next."}),
         "link_document" => json!({"command":"link_document","document":{"id":"world-palette","title":"World palette","owner":"art-director","kind":"file","purpose":"design","location":"design/concepts/world/palette.md","covers":["grounded-near-future"],"summary":"One sentence.","work":"world-palette","preview":"design/concepts/world/palette.png"}}),

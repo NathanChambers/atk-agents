@@ -52,7 +52,19 @@ Every requirement, role, pillar and document links to the others, and each page 
 
 ## Commands
 
-Send JSON commands or arrays to `atk-agents-cli --project DIR --session ID` through stdin, `--command JSON` or `--file FILE`. A batch saves only when every command succeeds. Use `--mcp` for stdio MCP and `--commands` for the machine-readable catalog.
+Send JSON to `atk-agents-cli --project DIR --session ID` through stdin, `--command JSON` or `--file FILE`. Use `--mcp` for stdio MCP and `--commands` for the machine-readable catalog.
+
+Batch known steps in a JSON array or use the object form below. The MCP `batch` tool takes the same object. Later commands see earlier changes in the batch. The team document saves after every command succeeds. Export commands can also write external files.
+
+```json
+{"commands":[{"command":"assign_work","id":"smoke-test","role":"verification-lead","goal":"release","task":"Run the release smoke test."},{"command":"goal_readiness","goal":"release"}],"compact":true,"dry_run":true}
+```
+
+- `compact: true` works on individual commands and on batch envelopes. Compact assignment replies include a `brief_request` for the execution brief. Compact automatic gaps keep their counts, targets, actors and next commands.
+- `dry_run: true` on a batch simulates the commands in order and returns their results with `document_saved: false`. It does not save the document or write exports. Reads of external files see the current disk contents.
+- A failed batch command reports the one-based `failed_command`, the command name when available, and `document_saved: false`.
+
+Use `--debug` in CLI or MCP mode to write a JSONL trace under `.team/recordings/ID/`. It captures native requests, replies and the observed session revision before and after each request. Revisions are `null` when the request fails before loading the session or when no document exists. Run `atk-agents-cli --replay FILE` to read a trace as JSONL. Replay reads the record without running the commands.
 
 | Command | Purpose |
 | --- | --- |
@@ -66,7 +78,8 @@ Send JSON commands or arrays to `atk-agents-cli --project DIR --session ID` thro
 | `decide` | Record a decision that `resolves` conflicting requirements, optionally rejecting some. Only a role with authority over every owner can decide. |
 | `create_goal`, `close_goal` | Start a goal of a template kind, such as `world-concept` or `character-concept`, or `custom`, and close it when every deliverable is accepted. Its gaps list each deliverable with its responsible role and method. |
 | `assign_work` | Assign a task to a role, optionally for a goal's `deliverable`, with extra `depends_on` work, and return its brief. Deliverables can only go to their owner or contributors. Dependency cycles are refused. |
-| `schedule` | Group open work into waves that can run in parallel, from each deliverable's `after` list and explicit `depends_on`, and list blocked work with what it waits for. |
+| `schedule` | Group open work into waves using deliverable and work dependencies. Use `runnable` for work that can start now and `pending_reviews` for submitted work. |
+| `goal_readiness` | Read one `goal` for runnable work IDs, pending reviewers, unavailable reviewers on open assignments, unsettled dependencies and the structured reasons `close_goal` would refuse closure. |
 | `submit_work`, `review_work` | Submit work with evidence, then accept it or send it back. The maker cannot review it. |
 | `verify` | Record a pass or fail with evidence. Roles that delivered the work cannot verify it. |
 | `link_document`, `unlink_document` | Register a document by `id` with its `owner`, `kind` (file, url, or an ATK tool session), `location` and the requirements it `covers`. Its `purpose` is `design` by default, which needs review and approval; `canon` for binding facts that every brief includes; or `reference` for inspiration and supporting material. Changing the location, coverage or purpose returns it to draft. |
@@ -83,6 +96,8 @@ Send JSON commands or arrays to `atk-agents-cli --project DIR --session ID` thro
 Teams are saved under `.team/sessions/ID/document.json`.
 
 Use `{"command":"brief","work":"ID","format":"execution"}` for a concise brief for an existing assignment. The MCP `brief` tool accepts the same `work` and `format` arguments. Execution briefs include the role's guidance, requirements, canon and handoffs. Use `help` with the name of a workflow command as `topic` for its fields and an example. Omit `format` to get the full brief with workflow examples.
+
+Use `{"command":"goal_readiness","goal":"ID"}` after planning work and before scheduling, reviewing or closing it. The query prefers the worker's closest manager for review, then looks for a role with authority over a requirement attached to that work. If `review_blockers` or `pending_reviews` reports `no_independent_reviewer`, check that the assignment covers the applicable accepted requirements. A work item owned by the root role can be reviewed by another role with authority over one of those requirements.
 
 ## License
 

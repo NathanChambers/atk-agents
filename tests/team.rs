@@ -338,6 +338,9 @@ fn schedule_orders_work_into_parallel_waves_and_refuses_cycles() {
     assert_eq!(early["result"]["waves"].as_array().unwrap().len(), 0, "{early}");
     let blocked = early["result"]["blocked"].as_array().unwrap();
     assert!(blocked.iter().any(|item| item["id"] == "site" && item["blocked_by"][0] == "deliverable canon-facts (not assigned yet)"), "{early}");
+    let readiness = request(&root, json!({"command":"goal_readiness","goal":"world"}), true);
+    let blockers = readiness["result"]["blocked_work"].as_array().unwrap();
+    assert!(blockers.iter().any(|item| item["work"] == "site" && item["blocked_by"] == json!([{"deliverable":"canon-facts"}])), "{readiness}");
 
     request(&root, assign("facts", "narrative-director", "canon-facts"), true);
     let plan = request(&root, json!({"command":"schedule","goal":"world"}), true);
@@ -354,6 +357,48 @@ fn schedule_orders_work_into_parallel_waves_and_refuses_cycles() {
     assert!(cycle["ok"] == true);
     let refused = request(&root, json!({"command":"assign_work","id":"loop-2","role":"game-designer","task":"x","depends_on":["loop-2"]}), false);
     assert!(refused["error"].as_str().unwrap().contains("itself"));
+}
+
+#[test]
+fn goal_readiness_routes_reviews_and_keeps_submissions_out_of_runnable_waves() {
+    let root = fresh_project("readiness-routing");
+    build_team(&root);
+    request(&root, json!([
+        {"command":"create_goal","id":"delivery","kind":"custom","statement":"Deliver the work","by":"creative-director"},
+        {"command":"propose_requirements","by":"art-director","requirements":[{"id":"rollout","statement":"Review the rollout.","owner":"art-director","pillar":"hand-made","priority":"must"}]},
+        {"command":"decide_requirement","id":"rollout","by":"creative-director","ruling":"accept"},
+        {"command":"assign_work","id":"unreviewable","role":"creative-director","task":"Root work without a reviewer","goal":"delivery"},
+        {"command":"assign_work","id":"root-delivery","role":"creative-director","task":"Lead the rollout","requirements":["rollout"],"goal":"delivery"},
+        {"command":"assign_work","id":"follow-up","role":"tech-lead","task":"Follow the rollout","goal":"delivery","depends_on":["root-delivery"]},
+        {"command":"assign_work","id":"elsewhere","role":"game-designer","task":"Unrelated work"},
+    ]), true);
+
+    let query = json!({"command":"goal_readiness","goal":"delivery"});
+    let before = request(&root, query.clone(), true);
+    assert_eq!(before["result"]["runnable"], json!(["unreviewable","root-delivery"]));
+    assert_eq!(before["result"]["review_blockers"], json!([{"work":"unreviewable","blocker":"no_independent_reviewer"}]));
+
+    request(&root, json!([
+        {"command":"submit_work","id":"unreviewable","summary":"Ready","evidence":["notes"]},
+        {"command":"submit_work","id":"root-delivery","summary":"Ready","evidence":["rollout report"]},
+    ]), true);
+    let submitted = request(&root, query.clone(), true);
+    let reviews = json!([{"work":"unreviewable","blocker":"no_independent_reviewer"},{"work":"root-delivery","actor":"art-director"}]);
+    assert_eq!(submitted["result"]["runnable"], json!([]));
+    assert_eq!(submitted["result"]["pending_reviews"], reviews);
+    assert_eq!(submitted["result"]["blocked_work"], json!([{"work":"follow-up","blocked_by":[{"work":"root-delivery"}]}]));
+    let schedule = request(&root, json!({"command":"schedule","goal":"delivery"}), true);
+    assert_eq!(schedule["result"]["waves"], json!([]));
+    assert_eq!(schedule["result"]["pending_reviews"], reviews);
+    assert_eq!(schedule["result"]["blocked"][0]["id"], "follow-up");
+
+    request(&root, json!({"command":"review_work","id":"root-delivery","by":"art-director","ruling":"accept"}), true);
+    let ready = request(&root, query, true);
+    assert_eq!(ready["result"]["runnable"], json!(["follow-up"]));
+    let schedule = request(&root, json!({"command":"schedule","goal":"delivery"}), true);
+    assert_eq!(schedule["result"]["waves"][0]["parallel"], 1);
+    assert_eq!(schedule["result"]["waves"][0]["work"][0]["id"], "follow-up");
+    request(&root, json!({"command":"goal_readiness","goal":"missing"}), false);
 }
 
 #[test]
@@ -642,6 +687,12 @@ fn closure_checks_current_verification_and_goal_design_approval() {
     assert!(error.contains("requirement 'shape' needs an independent passing verification"), "{error}");
     assert!(error.contains("design 'design' needs current approval"), "{error}");
     assert!(error.contains("background") == false, "{error}");
+    let query = json!({"command":"goal_readiness","goal":"model"});
+    let readiness = request(&root, query.clone(), true);
+    assert_eq!(readiness["result"]["close_blockers"], json!([
+        {"kind":"verification","requirement":"shape","message":"requirement 'shape' needs an independent passing verification for this goal"},
+        {"kind":"approval","document":"design","message":"design 'design' needs current approval"},
+    ]));
     let rules = all_gap_rules(&root);
     assert!(rules.contains(&"goal.blocked@goal:model".to_owned()));
     assert!(rules.contains(&"goal.complete@goal:model".to_owned()) == false);
@@ -654,6 +705,8 @@ fn closure_checks_current_verification_and_goal_design_approval() {
     fs::write(root.join("design.md"), "# Changed after approval").unwrap();
     let stale = request(&root, close.clone(), false);
     assert!(stale["error"].as_str().unwrap().contains("design 'design' needs current approval"));
+    let readiness = request(&root, query.clone(), true);
+    assert_eq!(readiness["result"]["close_blockers"][0]["document"], "design");
     assert!(all_gap_rules(&root).contains(&"document.stale@document:design".to_owned()));
 
     request(&root, json!([
@@ -661,6 +714,9 @@ fn closure_checks_current_verification_and_goal_design_approval() {
         {"command":"approve_document","id":"design","ruling":"accept","notes":"Test approval of revision"},
         close,
     ]), true);
+    let readiness = request(&root, query, true);
+    assert_eq!(readiness["result"]["status"], "closed");
+    assert_eq!(readiness["result"]["close_blockers"], json!([]));
     let goal = request(&root, json!({"command":"inspect","goal":"model"}), true);
     assert_eq!(goal["result"]["goal"]["status"], "closed");
 }

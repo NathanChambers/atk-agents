@@ -566,16 +566,23 @@ fn work_gaps(document: &Document, finder: &mut Finder) {
     }
 
     for item in document.work.iter().filter(|item| item.status == WorkStatus::Submitted) {
-        let reviewer = document.role(&item.role).ok().and_then(|role| role.reports_to.clone()).unwrap_or_default();
+        let reviewer = document.work_reviewer(item);
+        let actor = reviewer.clone().unwrap_or_default();
         let blockers = document.blockers(item);
         if blockers.is_empty() == false {
             let message = format!("'{}' was submitted but cannot be accepted until {}.", item.task, blockers.join(", "));
-            finder.add("work.blocked", format!("work:{}", item.id), reviewer.clone(), Severity::Warning, "wait", "schedule", message, json!({"work":item.id,"blocked_by":blockers}));
+            finder.add("work.blocked", format!("work:{}", item.id), actor, Severity::Warning, "wait", "schedule", message, json!({"work":item.id,"blocked_by":blockers}));
             continue;
         }
 
-        let message = format!("{} submitted '{}'. {reviewer} or a requirement owner should accept it or send it back with notes.", item.role, item.task);
-        finder.add("work.review", format!("work:{}", item.id), reviewer.clone(), Severity::Warning, "review", "review_work", message, json!({"work":item.id,"evidence":item.evidence,"reviewer":reviewer}));
+        let (message, context) = if let Some(reviewer) = reviewer {
+            let message = format!("{} submitted '{}'. {reviewer} can accept it or send it back with notes.", item.role, item.task);
+            (message, json!({"work":item.id,"evidence":item.evidence,"reviewer":reviewer}))
+        } else {
+            let message = format!("{} submitted '{}', which has no eligible independent reviewer.", item.role, item.task);
+            (message, json!({"work":item.id,"evidence":item.evidence,"reviewer":"","blocker":"no_independent_reviewer"}))
+        };
+        finder.add("work.review", format!("work:{}", item.id), actor, Severity::Warning, "review", "review_work", message, context);
     }
 }
 

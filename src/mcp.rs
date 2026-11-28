@@ -35,8 +35,12 @@ pub fn batch_tool(name: &str) -> Value {
         "description": "Run an ordered batch of native commands. Split batches when a later step needs a previously unknown result.",
         "inputSchema": {
             "type":"object",
-            "properties":{"commands":{"type":"array","minItems":1,"maxItems":1024,
-                "items":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}}},
+            "properties":{
+                "commands":{"type":"array","minItems":1,"maxItems":1024,
+                    "items":{"type":"object","properties":{"command":{"type":"string"},"compact":{"type":"boolean"}},"required":["command"]}},
+                "dry_run":{"type":"boolean","description":"Validate and simulate without saving the document or writing exports."},
+                "compact":{"type":"boolean","description":"Use concise command results and automatic gaps."}
+            },
             "required":["commands"]
         }
     })
@@ -45,6 +49,8 @@ pub fn batch_tool(name: &str) -> Value {
 pub fn tools_call(request: Value, batch: &str) -> Result<Value, String> {
     let (name, arguments) = if request.is_array() {
         (batch.to_owned(), json!({"commands":request}))
+    } else if request.get("commands").is_some() && request.get("command").is_none() {
+        (batch.to_owned(), request)
     } else {
         let mut arguments = request.as_object().cloned().ok_or("Expected a JSON command object")?;
         let command = arguments.remove("command").ok_or("command is required")?;
@@ -75,7 +81,7 @@ pub fn call_local(
 
 pub fn batch_commands(arguments: &Value) -> Result<&[Value], String> {
     let commands = arguments["commands"].as_array().ok_or("Expected commands array")?;
-    if !(1..=1024).contains(&commands.len()) || commands.iter().any(|command| !command["command"].as_str().is_some_and(|name| !name.is_empty())) {
+    if !(1..=1024).contains(&commands.len()) {
         return Err("Expected 1 to 1024 native command objects".into());
     }
     Ok(commands)

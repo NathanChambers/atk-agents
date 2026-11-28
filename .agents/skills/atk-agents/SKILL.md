@@ -5,6 +5,8 @@ description: Set up and run a project team with atk-agents, including vision, pi
 
 Use `atk-agents-cli --project DIR --session ID` with JSON commands through stdin, `--command JSON` or `--file FILE`. Use MCP tools already attached to the intended project and session when available. For a stdio MCP host, launch `atk-agents-cli --mcp --project DIR --session ID`. Each session holds one team, stored under `.team/sessions/ID/`.
 
+Batch steps when their inputs are known. Send a JSON array or use `{"commands":[...],"compact":true}` with the CLI or MCP `batch` tool. A compact assignment returns a request for its execution brief. Fetch that brief when the work is runnable. To preview a batch against the current session without saving, add `"dry_run":true`.
+
 ## Starting a conversation
 
 - Read the project’s `AGENTS.md` for its project root and team session. Send `{"command":"status"}` to that session before doing work the team owns.
@@ -45,8 +47,8 @@ When the user asks for something larger than one task, such as "concept the worl
 2. The reply and the `goal.plan` gaps list each deliverable with its owning role, its contributors, its method (`image-gen`, `atk-vector`, `atk-audio`, `atk-mesh` or `document`) and the candidate requirements.
 3. Assign each deliverable with its `goal`, owning role or contributor, `task`, and accepted requirements. Set `deliverable` for a named deliverable from the goal kind. For a custom goal, define the deliverables as work items and omit `deliverable`. Waive an inapplicable named deliverable with a reason.
 4. The reply's `brief` is built from that role's expertise: its mission, domains and review questions, the deliverable's definition of done, the contributors to consult, canon facts, the requirements, approved designs, references and the method's recipe. Produce the work by following the brief, acting as that role.
-5. Run `schedule` to group open work into waves. Deliverables list what they come `after` in the template, and `depends_on` adds explicit work dependencies. Start every item in the first wave at the same time, one subagent per item acting as its role from `brief` with `work` set. Start the next wave once the earlier work is accepted. Blocked work raises `work.blocked` gaps naming what it waits for.
-6. When `goal.complete` appears, link usable outputs, record decisions, and assign supported follow-ups or record their deferral. Then `close_goal`.
+5. Run `goal_readiness` with `goal` set after planning to check runnable work IDs, unsettled dependencies and assignments with no eligible reviewer. Use `schedule` for parallel waves. Start the runnable work, one subagent per item acting as its role from `brief` with `work` set. Route submitted items using `pending_reviews` and refresh the schedule after acceptance.
+6. When `close_blockers` is empty for an open goal, link usable outputs, record decisions, and assign supported follow-ups or record their deferral. Then `close_goal`.
 
 Record binding facts of the setting, such as physics, environment and history, as a `canon` document. Every brief includes canon in full, so prompts and designs share one set of facts.
 

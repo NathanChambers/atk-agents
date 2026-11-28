@@ -7,7 +7,7 @@ pub use render::{agent_files, brief, content_hash, execution_brief, render_claud
 pub use template::{DEFAULT_TEMPLATE, Ceremony, Deliverable, GoalKind, Phase, Recipe, Template, TemplateRole, Topic, recipe, recipe_methods, rule_catalog, rule_principle, template, template_ids};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, HashSet},
     fs,
@@ -1038,14 +1038,18 @@ impl Document {
     }
 
     pub fn blockers(&self, item: &WorkItem) -> Vec<String> {
+        let (work, deliverables) = self.unsettled_dependencies(item);
+        work.iter().map(|id| format!("work {id}")).chain(deliverables.iter().map(|id| format!("deliverable {id} (not assigned yet)"))).collect()
+    }
+
+    fn unsettled_dependencies(&self, item: &WorkItem) -> (Vec<&str>, Vec<String>) {
         let (dependencies, unplanned) = self.dependencies(item);
-        let mut blockers: Vec<_> = dependencies.iter().filter(|other| other.status != WorkStatus::Accepted).map(|other| format!("work {}", other.id)).collect();
-        blockers.extend(unplanned.iter().map(|deliverable| format!("deliverable {deliverable} (not assigned yet)")));
-        blockers
+        let work = dependencies.iter().filter(|other| other.status != WorkStatus::Accepted).map(|other| other.id.as_str()).collect();
+        (work, unplanned)
     }
 
     pub fn schedule(&self, goal: Option<&str>) -> (Vec<Vec<&WorkItem>>, Vec<&WorkItem>) {
-        let mut pending: Vec<&WorkItem> = self.work.iter().filter(|item| item.status != WorkStatus::Accepted && (goal.is_none() || item.goal.as_deref() == goal)).collect();
+        let mut pending: Vec<&WorkItem> = self.work.iter().filter(|item| item.status == WorkStatus::Open && (goal.is_none() || item.goal.as_deref() == goal)).collect();
         let mut placed: HashSet<&str> = HashSet::new();
         let mut waves = Vec::new();
         loop {
@@ -1890,9 +1894,65 @@ impl GoalClosureBlocker<'_> {
             Self::Approval(document) => format!("design '{}' needs current approval", document.id),
         }
     }
+
+    fn summary(&self) -> Value {
+        let mut reply = match self {
+            Self::NoWork => json!({"kind":"no_work"}),
+            Self::Unassigned(deliverable) => json!({"kind":"unassigned_deliverable","deliverable":deliverable.id}),
+            Self::Unaccepted(work) => json!({"kind":"unaccepted_work","work":work.id}),
+            Self::Dependencies(work, blocked_by) => json!({"kind":"work_dependencies","work":work.id,"blocked_by":blocked_by}),
+            Self::Verification(requirement) => json!({"kind":"verification","requirement":requirement.id}),
+            Self::Approval(document) => json!({"kind":"approval","document":document.id}),
+        };
+        reply["message"] = json!(self.message());
+        reply
+    }
 }
 
 impl Document {
+    pub fn goal_readiness(&self, project: &Path, id: &str) -> Result<Value> {
+        let goal = self.goal(id)?;
+        let mut runnable = Vec::new();
+        let mut review_blockers = Vec::new();
+        let mut blocked_work = Vec::new();
+        let mut close_blockers = Vec::new();
+        if goal.status == GoalStatus::Open {
+            for item in self.work.iter().filter(|item| item.goal.as_deref() == Some(id) && item.status != WorkStatus::Accepted) {
+                let (work, deliverables) = self.unsettled_dependencies(item);
+                if work.is_empty() && deliverables.is_empty() {
+                    if item.status == WorkStatus::Open {
+                        runnable.push(&item.id);
+                    }
+                } else {
+                    let blocked_by: Vec<_> = work.iter().map(|id| json!({"work":id})).chain(deliverables.iter().map(|id| json!({"deliverable":id}))).collect();
+                    blocked_work.push(json!({"work":item.id,"blocked_by":blocked_by}));
+                }
+
+                if item.status == WorkStatus::Open && self.work_reviewer(item).is_none() {
+                    review_blockers.push(json!({"work":item.id,"blocker":"no_independent_reviewer"}));
+                }
+            }
+            close_blockers = self.goal_closure_blockers(project, goal).iter().map(GoalClosureBlocker::summary).collect();
+        }
+        let pending_reviews = if goal.status == GoalStatus::Open { self.pending_work_reviews(Some(id)) } else { Vec::new() };
+        Ok(json!({"goal":id,"status":goal.status,"runnable":runnable,"pending_reviews":pending_reviews,"review_blockers":review_blockers,"blocked_work":blocked_work,"close_blockers":close_blockers}))
+    }
+
+    pub fn pending_work_reviews(&self, goal: Option<&str>) -> Vec<Value> {
+        let pending = self.work.iter().filter(|item| item.status == WorkStatus::Submitted && (goal.is_none() || item.goal.as_deref() == goal));
+        pending.map(|item| {
+            let Some(actor) = self.work_reviewer(item) else {
+                return json!({"work":item.id,"blocker":"no_independent_reviewer"});
+            };
+
+            let blocked_by = self.blockers(item);
+            if blocked_by.is_empty() == false {
+                return json!({"work":item.id,"actor":actor,"blocker":"unaccepted_dependencies","blocked_by":blocked_by});
+            }
+            json!({"work":item.id,"actor":actor})
+        }).collect()
+    }
+
     pub fn create_goal(&mut self, id: String, kind: String, statement: String, by: String) -> Result<()> {
         if self.goals.iter().any(|goal| goal.id == id) {
             return Err(format!("Goal '{id}' exists").into());
@@ -2069,15 +2129,7 @@ impl Document {
             return Err(format!("Work item '{id}' has not been submitted").into());
         }
 
-        if item.role == by {
-            return Err(format!("'{by}' made this work and cannot review it").into());
-        }
-
-        let manages_worker = self.has_authority(by, &item.role);
-        let owns_requirement = item.requirements.iter().any(|requirement| self.requirement(requirement).is_ok_and(|found| self.has_authority(by, &found.owner)));
-        if manages_worker == false && owns_requirement == false {
-            return Err(format!("'{by}' neither manages '{}' nor owns its requirements", item.role).into());
-        }
+        self.work_review_authority(item, by)?;
 
         if ruling == Ruling::Accept {
             let blockers = self.blockers(item);
@@ -2103,6 +2155,27 @@ impl Document {
             self.review_document(project, document, by, Ruling::Accept, format!("Reviewed together with work item {id}."))?;
         }
         Ok(pending)
+    }
+
+    pub(crate) fn work_reviewer(&self, item: &WorkItem) -> Option<String> {
+        let manager = self.chain(&item.role).into_iter().skip(1).find(|id| self.work_review_authority(item, id).is_ok());
+        let requirement_reviewer = || {
+            item.requirements.iter().filter_map(|id| self.requirement(id).ok()).flat_map(|requirement| self.chain(&requirement.owner)).find(|id| self.work_review_authority(item, id).is_ok())
+        };
+        manager.or_else(requirement_reviewer)
+    }
+
+    fn work_review_authority(&self, item: &WorkItem, by: &str) -> Result<()> {
+        if item.role == by {
+            return Err(format!("'{by}' made this work and cannot review it").into());
+        }
+
+        let manages_worker = self.has_authority(by, &item.role);
+        let owns_requirement = item.requirements.iter().any(|requirement| self.requirement(requirement).is_ok_and(|found| self.has_authority(by, &found.owner)));
+        if manages_worker == false && owns_requirement == false {
+            return Err(format!("'{by}' neither manages '{}' nor owns its requirements", item.role).into());
+        }
+        Ok(())
     }
 
     fn invalidate_work_verifications(&mut self, index: usize) {

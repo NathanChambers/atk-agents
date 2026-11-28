@@ -17,6 +17,10 @@ fn project(label: &str, template: &str) -> PathBuf {
 }
 
 fn request(project: &Path, input: Value) -> Value {
+    receipt(project, input)["result"].clone()
+}
+
+fn receipt(project: &Path, input: Value) -> Value {
     let request = project.join("request.json");
     fs::write(&request, input.to_string()).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_atk-agents-cli"))
@@ -24,7 +28,55 @@ fn request(project: &Path, input: Value) -> Value {
         .output().unwrap();
     let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(output.status.success(), "{reply}");
-    reply["result"].clone()
+    reply
+}
+
+#[test]
+fn compact_assignment_preserves_gap_actions_and_defers_the_brief() {
+    let full_project = project("full-assignment", "general");
+    let compact_project = project("compact-assignment", "general");
+    let lead = json!({"command":"set_role","role":{"id":"lead","title":"Lead"}});
+    request(&full_project, lead.clone());
+    request(&compact_project, lead);
+
+    let assignment = json!({"command":"assign_work","id":"survey","role":"lead","task":"Plan the survey"});
+    let full = receipt(&full_project, assignment.clone());
+    let mut compact_assignment = assignment;
+    compact_assignment["compact"] = json!(true);
+    let compact = receipt(&compact_project, compact_assignment);
+    let brief_request = json!({"command":"brief","work":"survey","format":"execution"});
+
+    assert!(full["result"]["brief"].as_str().unwrap().contains("Plan the survey"));
+    assert_eq!(compact["result"], json!({"id":"survey","method":full["result"]["method"],"status":"open","brief_request":brief_request}));
+    assert_eq!(compact["revision"], full["revision"]);
+    for key in ["open", "blocking", "warnings", "more", "for_role"] {
+        assert_eq!(compact["gaps"][key], full["gaps"][key]);
+    }
+
+    let full_next = full["gaps"]["next"].as_array().unwrap();
+    let compact_next = compact["gaps"]["next"].as_array().unwrap();
+    assert_eq!(compact_next.len(), full_next.len());
+    assert!(compact_next.iter().any(|gap| gap["target"] == "work:survey" && gap["submit"] == "brief"));
+    for (small, detailed) in compact_next.iter().zip(full_next) {
+        assert_eq!(small.as_object().unwrap().len(), 6);
+        for key in ["rule", "target", "actor", "severity", "ask", "submit"] {
+            assert_eq!(small[key], detailed[key]);
+        }
+    }
+
+    let execution = request(&compact_project, brief_request.clone());
+    assert_eq!(execution, request(&full_project, brief_request.clone()));
+    assert!(execution["brief"].as_str().unwrap().contains("Plan the survey"));
+
+    let batch = receipt(&compact_project, json!({"compact":true,"commands":[
+        {"command":"assign_work","id":"calibrate","role":"lead","task":"Calibrate the sensor"},
+        brief_request,
+        {"command":"inspect","work":"calibrate"}
+    ]}));
+    assert_eq!(batch["result"][0]["brief_request"]["work"], "calibrate");
+    assert_eq!(batch["result"][1], execution);
+    assert_eq!(batch["result"][2]["work"]["task"], "Calibrate the sensor");
+    assert!(batch["gaps"]["next"].as_array().unwrap().iter().all(|gap| gap.get("context").is_none()));
 }
 
 #[test]
