@@ -9,8 +9,9 @@ Batch steps when their inputs are known. Send a JSON array or use `{"commands":[
 
 ## Starting a conversation
 
-- Read the project’s `AGENTS.md` for its project root and team session. Send `{"command":"status"}` to that session before doing work the team owns.
-- If the project names a team, inspect work and requirements and resume an open item that matches the request. Read its `brief` with `work` set. If there is no matching item, assign the requested work to its responsible role. Keep unrelated items open.
+- Read the project’s `AGENTS.md` for its project root, team session and any required preflight checks.
+- If the goal ID is known, batch `inspect` and `goal_readiness` with that `goal` and `"compact":true` on the envelope. Use `runnable`, `blocked_work` and `pending_reviews` to choose the next action. Read the execution `brief` with `work` set after identifying the matching runnable item.
+- If the goal is unknown or the task needs team-wide context, send `{"command":"status"}` and use targeted `inspect` as the relevant IDs become known. If there is no matching open item, assign the requested work to its responsible role. Keep unrelated items open.
 - If the named team’s state is unavailable, check the project path and session ID and report what is missing. Create a fresh team when the user asks for one.
 - Put trial projects, generated fixtures, logs, and fresh-agent trials under the OS temporary directory. Keep durable findings linked to work in the owning project.
 

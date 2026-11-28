@@ -309,6 +309,7 @@ fn export_maintains_a_workspace_section_without_touching_other_text() {
     let agents = fs::read_to_string(root.join("AGENTS.md")).unwrap();
     assert!(agents.contains("<!-- atk-agents:end -->"));
     assert!(agents.contains(r#"{"command":"status"}"#), "{agents}");
+    assert!(agents.contains("goal-scoped `inspect` and `goal_readiness` with `compact: true`"), "{agents}");
     assert!(agents.contains("Resume matching open work"), "{agents}");
     assert!(agents.contains("requests with multiple deliverables"), "{agents}");
     assert!(agents.contains("OS temporary directory"), "{agents}");

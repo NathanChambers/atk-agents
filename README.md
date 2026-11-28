@@ -54,6 +54,18 @@ Every requirement, role, pillar and document links to the others, and each page 
 
 Send JSON to `atk-agents-cli --project DIR --session ID` through stdin, `--command JSON` or `--file FILE`. Use `--mcp` for stdio MCP and `--commands` for the machine-readable catalog.
 
+### Resume a known goal
+
+Follow the project’s preflight instructions. With the goal ID in hand, send one compact batch to the named team session:
+
+```json
+{"commands":[{"command":"inspect","goal":"release"},{"command":"goal_readiness","goal":"release"}],"compact":true}
+```
+
+Use `runnable`, `blocked_work`, and `pending_reviews` to choose the next action. Once you identify matching runnable work, request its execution brief with `{"command":"brief","work":"smoke-test","format":"execution"}`. The brief includes accepted predecessor evidence. If you need to discover the goal or check team-wide gaps, start with `status` and narrow `inspect` as you find IDs.
+
+### Batch commands
+
 Batch known steps in a JSON array or use the object form below. The MCP `batch` tool takes the same object. Later commands see earlier changes in the batch. The team document saves after every command succeeds. Export commands can also write external files.
 
 ```json
