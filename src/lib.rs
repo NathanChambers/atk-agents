@@ -3,7 +3,7 @@ mod render;
 mod template;
 
 pub use gaps::{Gap, Severity, gap_summary, gaps};
-pub use render::{agent_files, brief, content_hash, render_claude_agent, render_codex_agent, role_description, workspace_instructions};
+pub use render::{agent_files, brief, content_hash, execution_brief, render_claude_agent, render_codex_agent, role_description, workspace_instructions};
 pub use template::{DEFAULT_TEMPLATE, Ceremony, Deliverable, GoalKind, Phase, Recipe, Template, TemplateRole, Topic, recipe, recipe_methods, rule_catalog, rule_principle, template, template_ids};
 
 use serde::{Deserialize, Serialize};

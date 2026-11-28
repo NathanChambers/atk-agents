@@ -204,6 +204,14 @@ fn role_instructions(document: &Document, role: &Role) -> String {
 // ---------------------------------------------------------------- Briefs
 
 pub fn brief(document: &Document, project: &Path, role_id: &str, task: Option<&str>, requirement_ids: &[String], work: Option<&WorkItem>) -> Result<String> {
+    render_brief(document, project, role_id, task, requirement_ids, work, true)
+}
+
+pub fn execution_brief(document: &Document, project: &Path, item: &WorkItem, requirement_ids: &[String]) -> Result<String> {
+    render_brief(document, project, &item.role, None, requirement_ids, Some(item), false)
+}
+
+fn render_brief(document: &Document, project: &Path, role_id: &str, task: Option<&str>, requirement_ids: &[String], work: Option<&WorkItem>, include_administration: bool) -> Result<String> {
     let role = document.role(work.map(|item| item.role.as_str()).unwrap_or(role_id))?;
     let task = work.map(|item| item.task.as_str()).or(task);
     let selected = work.map(|item| item.requirements.as_slice()).filter(|ids| ids.is_empty() == false).unwrap_or(requirement_ids);
@@ -283,7 +291,9 @@ pub fn brief(document: &Document, project: &Path, role_id: &str, task: Option<&s
     }
     writeln!(text, "Use `inspect` with a requirement, work, or document ID for additional context.\n").unwrap();
 
-    writeln!(text, "## Your expertise\n").unwrap();
+    if include_administration || role.domains.is_empty() == false || role.review_focus.is_empty() == false {
+        writeln!(text, "## Your expertise\n").unwrap();
+    }
     if role.domains.is_empty() == false {
         writeln!(text, "Domains: {}.\n", role.domains.join(", ")).unwrap();
     }
@@ -306,12 +316,20 @@ pub fn brief(document: &Document, project: &Path, role_id: &str, task: Option<&s
 
     if let Some(item) = work {
         write_recipe(&mut text, item);
-        write_commands(&mut text, item);
+        if include_administration {
+            write_commands(&mut text, item);
+        }
     }
 
     writeln!(text, "## Done means\n").unwrap();
     writeln!(text, "- Every acceptance criterion above has evidence: a capture, render, measurement or file path.").unwrap();
     writeln!(text, "- A criterion this deliverable cannot meet yet, such as one needing in-engine captures, is named in the evidence as not yet met, never claimed.").unwrap();
+    if include_administration == false {
+        writeln!(text, "- Propose discovered requirements before expanding the assignment.\n").unwrap();
+        writeln!(text, "Use `help` with a workflow command name as `topic` for its fields and example.").unwrap();
+        return Ok(text);
+    }
+
     if let Some(item) = work {
         writeln!(text, "- Progress is logged as you go with `log_work` and `\"id\":\"{}\"`: what you started, what you found, what you changed. The product owner follows it live.", item.id).unwrap();
         writeln!(text, "- Every document you link sets `\"work\":\"{}\"`, so it shows on this work item as soon as it exists.", item.id).unwrap();

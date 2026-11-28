@@ -82,6 +82,8 @@ Send JSON commands or arrays to `atk-agents-cli --project DIR --session ID` thro
 
 Teams are saved under `.team/sessions/ID/document.json`.
 
+Use `{"command":"brief","work":"ID","format":"execution"}` for a concise brief for an existing assignment. The MCP `brief` tool accepts the same `work` and `format` arguments. Execution briefs include the role's guidance, requirements, canon and handoffs. Use `help` with the name of a workflow command as `topic` for its fields and an example. Omit `format` to get the full brief with workflow examples.
+
 ## License
 
 [MIT](LICENSE)

@@ -2,7 +2,7 @@ mod build_identity;
 #[allow(dead_code)]
 mod mcp;
 
-use atk_agents::{DEFAULT_TEMPLATE, Document, DocumentInput, LessonInput, TeamPackage, WorkInput, recipe, recipe_methods, RequirementInput, RequirementPatch, Result, Role, Ruling, Verdict, Verification, brief, gap_summary, gaps, render_claude_agent, render_codex_agent, rule_catalog, session_dir, template};
+use atk_agents::{DEFAULT_TEMPLATE, Document, DocumentInput, LessonInput, TeamPackage, WorkInput, recipe, recipe_methods, RequirementInput, RequirementPatch, Result, Role, Ruling, Verdict, Verification, brief, execution_brief, gap_summary, gaps, render_claude_agent, render_codex_agent, rule_catalog, session_dir, template};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -17,6 +17,12 @@ use std::{
 enum AgentTarget {
     Claude,
     Codex,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum BriefFormat {
+    Execution,
 }
 
 macro_rules! define_commands {
@@ -69,6 +75,7 @@ fn describe_field(properties: &mut serde_json::Map<String, Value>, required: &mu
         "Ruling" => json!({"type":"string","enum":["accept","reject"]}),
         "Verdict" => json!({"type":"string","enum":["pass","fail"]}),
         "AgentTarget" => json!({"type":"string","enum":["claude","codex"]}),
+        "BriefFormat" => json!({"type":"string","enum":["execution"],"description":"With work set, return the execution brief with task context and guidance. Omit format for the full brief."}),
         "Role" => json!({"type":"object","description":"Complete role: id, title, mission, reports_to, domains, review_focus, tools, and optional claude and codex agent settings.","required":["id","title"]}),
         "Vec<RequirementInput>" => json!({"type":"array","minItems":1,"items":{"type":"object","description":"id, statement, owner, pillar, parent, priority (must|should|could|wont), topics, acceptance ([{text, method: measure|inspect|judge}] or strings), depends_on, conflicts_with, rationale, origin (authored|derived|refined|discovered|anticipated).","required":["id","statement","owner"]}}),
         "LessonInput" => json!({"type":"object","description":"id, guidance (one imperative sentence), why, kind (do|avoid|check), role (optional: the role it applies to), method (optional: image-gen|atk-vector|atk-audio|atk-mesh|document), portable (true when it is craft knowledge worth taking to another project), source (optional: what taught it, such as document:world-sound or work:world-mood).","required":["id","guidance","why","kind"]}),
@@ -258,6 +265,7 @@ define_commands! {
         work: Option<String>,
         task: Option<String>,
         requirements: Option<Vec<String>>,
+        format: Option<BriefFormat>,
     },
     RenderAgent {
         role: String,
@@ -657,13 +665,22 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
         }
         Command::Digest { goal } => digest_reply(document, goal.as_deref()),
         Command::Inspect { requirement, work, document: linked, role, goal } => inspect_reply(document, requirement, work, linked, role, goal)?,
-        Command::Brief { role, work, task, requirements } => {
+        Command::Brief { role, work, task, requirements, format } => {
             let item = match &work {
                 Some(id) => Some(document.work.iter().find(|item| &item.id == id).ok_or_else(|| format!("Unknown work item '{id}'"))?),
                 None => None,
             };
-            let role = role.or_else(|| item.map(|item| item.role.clone())).ok_or("brief needs a role or a work item")?;
-            let text = brief(document, project, &role, task.as_deref(), &requirements.unwrap_or_default(), item)?;
+            let requirements = requirements.unwrap_or_default();
+            let text = match format {
+                Some(BriefFormat::Execution) => {
+                    let item = item.ok_or("brief format 'execution' needs a work item")?;
+                    execution_brief(document, project, item, &requirements)?
+                }
+                None => {
+                    let role = role.or_else(|| item.map(|item| item.role.clone())).ok_or("brief needs a role or a work item")?;
+                    brief(document, project, &role, task.as_deref(), &requirements, item)?
+                }
+            };
             json!({"brief":text})
         }
         Command::RenderAgent { role, target } => {
