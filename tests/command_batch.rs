@@ -107,3 +107,80 @@ fn dry_run_uses_simulated_edits_without_creating_session_or_export_files() {
 
     fs::remove_dir_all(project).unwrap();
 }
+
+#[test]
+fn work_checkpoint_reopens_and_replaces_only_open_work() {
+    let project = project("work-checkpoint");
+    let setup = json!([
+        {"command":"create_team","name":"Survey project"},
+        {"command":"set_role","role":{"id":"lead","title":"Lead"}},
+        {"command":"set_role","role":{"id":"worker","title":"Worker","reports_to":"lead"}},
+        {"command":"assign_work","id":"survey","role":"worker","task":"Survey the terrain"},
+        {"command":"log_work","id":"survey","note":"Free-text progress"}
+    ]);
+    let (ok, reply) = cli(&project, &setup);
+    assert!(ok, "{reply}");
+    let document = atk_agents::session_dir(&project, "test").unwrap().join("document.json");
+
+    let (ok, legacy) = cli(&project, &json!({"command":"inspect","work":"survey"}));
+    assert!(ok, "{legacy}");
+    assert!(legacy["result"]["work"].get("checkpoint").is_none());
+    assert_eq!(legacy["result"]["work"]["log"][0]["note"], "Free-text progress");
+
+    let first = json!({"command":"checkpoint_work","id":"survey","progress":"First pass","next_action":"Inspect the contour","blocker":"Need a render","context":"Saved the source"});
+    let (ok, reply) = cli(&project, &first);
+    assert!(ok, "{reply}");
+    let (ok, reopened) = cli(&project, &json!({"command":"inspect","work":"survey"}));
+    assert!(ok, "{reopened}");
+    assert_eq!(reopened["result"]["work"]["checkpoint"], reply["result"]["checkpoint"]);
+    assert_eq!(reopened["result"]["work"]["checkpoint"]["blocker"], "Need a render");
+    assert_eq!(reopened["result"]["work"]["checkpoint"]["context"], "Saved the source");
+
+    let blank = json!({"command":"checkpoint_work","id":"survey","progress":"First pass","next_action":"  "});
+    let saved = fs::read(&document).unwrap();
+    let (ok, rejected) = cli(&project, &json!([blank.clone()]));
+    assert!(!ok, "{rejected}");
+    assert!(rejected["error"].as_str().unwrap().contains("next action must not be empty"));
+    let mcp = mcp_batch(&project, &json!({"commands":[blank]}));
+    assert_eq!(mcp["structuredContent"], rejected);
+    assert_eq!(fs::read(&document).unwrap(), saved);
+
+    let second = json!({"command":"checkpoint_work","id":"survey","progress":"Second pass","next_action":"Compare clearances"});
+    let mcp = mcp_batch(&project, &json!({"commands":[second]}));
+    assert_eq!(mcp["isError"], false, "{mcp}");
+    let checkpoint = &mcp["structuredContent"]["result"][0]["checkpoint"];
+    assert_eq!(checkpoint["next_action"], "Compare clearances");
+    assert!(checkpoint.get("blocker").is_none());
+
+    for request in [json!({"command":"brief","work":"survey"}), json!({"command":"brief","work":"survey","format":"execution"})] {
+        let (ok, reply) = cli(&project, &request);
+        assert!(ok, "{reply}");
+        let brief = reply["result"]["brief"].as_str().unwrap();
+        assert!(brief.contains("## Latest checkpoint"));
+        assert!(brief.contains("Second pass"));
+        assert!(brief.contains("Compare clearances"));
+        assert!(!brief.contains("First pass"));
+        assert!(!brief.contains("Free-text progress"));
+    }
+
+    let submission = json!({"command":"submit_work","id":"survey","summary":"Finished survey","evidence":["Map checked"]});
+    let (ok, reply) = cli(&project, &submission);
+    assert!(ok, "{reply}");
+    for status in ["submitted", "accepted"] {
+        if status == "accepted" {
+            let (ok, review) = cli(&project, &json!({"command":"review_work","id":"survey","by":"lead","ruling":"accept"}));
+            assert!(ok, "{review}");
+        }
+        let saved = fs::read(&document).unwrap();
+        let (ok, reply) = cli(&project, &first);
+        assert!(!ok, "{reply}");
+        assert!(reply["error"].as_str().unwrap().contains("is not open"));
+        assert_eq!(fs::read(&document).unwrap(), saved);
+    }
+
+    let (ok, reply) = cli(&project, &json!({"command":"inspect","work":"survey"}));
+    assert!(ok, "{reply}");
+    assert_eq!(&reply["result"]["work"]["checkpoint"], checkpoint);
+    assert_eq!(reply["result"]["work"]["log"][0]["note"], "Free-text progress");
+    fs::remove_dir_all(project).unwrap();
+}

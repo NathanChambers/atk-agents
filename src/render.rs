@@ -236,8 +236,23 @@ fn render_brief(document: &Document, project: &Path, role_id: &str, task: Option
 
     if let Some(item) = work {
         write_goal(&mut text, document, item);
+        if let Some(claim) = &item.claim {
+            writeln!(text, "**Active worker:** `{}`\n", claim.worker).unwrap();
+        }
         write_rework(&mut text, item);
+        write_checkpoint(&mut text, item);
     }
+    if let Some(item) = work {
+        let evidence = document.evidence_blockers(project, item);
+        if evidence.is_empty() == false {
+            writeln!(text, "## Handoff evidence needs review\n").unwrap();
+            for issue in evidence {
+                writeln!(text, "- {}.", issue.message()).unwrap();
+            }
+            text.push('\n');
+        }
+    }
+
     write_handoffs(&mut text, document, &predecessors);
     write_waiting_on(&mut text, &dependencies, &unplanned);
 
@@ -400,6 +415,9 @@ fn write_handoffs(text: &mut String, document: &Document, predecessors: &[&WorkI
         for linked in &linked_documents {
             writeln!(text, "- **{}** ({}): {} (`{}`)", linked.title, document_status(linked), linked.location, linked.id).unwrap();
         }
+        for file in &predecessor.evidence_files {
+            writeln!(text, "- Version-bound evidence: {} (SHA-256 {})", file.path, file.sha256).unwrap();
+        }
         for evidence in &predecessor.evidence {
             let already_listed = linked_documents.iter().any(|linked| {
                 let suffix = format!(" ({})", linked.id);
@@ -411,6 +429,23 @@ fn write_handoffs(text: &mut String, document: &Document, predecessors: &[&WorkI
             }
         }
         text.push('\n');
+    }
+}
+
+fn write_checkpoint(text: &mut String, item: &WorkItem) {
+    if item.status != WorkStatus::Open {
+        return;
+    }
+
+    let Some(checkpoint) = &item.checkpoint else { return };
+    writeln!(text, "## Latest checkpoint\n").unwrap();
+    writeln!(text, "**Progress:** {}\n", checkpoint.progress).unwrap();
+    writeln!(text, "**Next action:** {}\n", checkpoint.next_action).unwrap();
+    if let Some(blocker) = &checkpoint.blocker {
+        writeln!(text, "**Blocker:** {blocker}\n").unwrap();
+    }
+    if let Some(context) = &checkpoint.context {
+        writeln!(text, "**Context:** {context}\n").unwrap();
     }
 }
 
@@ -472,10 +507,11 @@ fn write_commands(text: &mut String, item: &WorkItem) {
     let (purpose, location) = if item.method.is_some() { ("design", "design/...") } else { ("reference", "path/to/output") };
     writeln!(text, "## Commands for this work\n\nExact shapes. Send `help` with a command name as `topic` for every field.\n").unwrap();
     writeln!(text, "```json").unwrap();
-    writeln!(text, "{{\"command\":\"log_work\",\"id\":\"{}\",\"note\":\"What you just did or found\"}}", item.id).unwrap();
+    let worker = item.claim.as_ref().map(|claim| format!(",\"worker\":{}", serde_json::json!(claim.worker))).unwrap_or_default();
+    writeln!(text, "{{\"command\":\"log_work\",\"id\":\"{}\",\"note\":\"What you just did or found\"{worker}}}", item.id).unwrap();
     writeln!(text, "{{\"command\":\"link_document\",\"document\":{{\"id\":\"...\",\"title\":\"...\",\"owner\":\"{}\",\"kind\":\"file\",\"purpose\":\"{purpose}\",\"location\":\"{location}\",\"covers\":[\"...\"],\"summary\":\"...\",\"work\":\"{}\"}}}}", item.role, item.id).unwrap();
     writeln!(text, "{{\"command\":\"propose_requirements\",\"by\":\"{}\",\"requirements\":[{{\"id\":\"...\",\"statement\":\"...\",\"owner\":\"...\",\"pillar\":\"...\",\"priority\":\"should\",\"origin\":\"discovered\",\"rationale\":\"...\",\"acceptance\":[{{\"text\":\"...\",\"method\":\"inspect\"}}]}}]}}", item.role).unwrap();
-    writeln!(text, "{{\"command\":\"submit_work\",\"id\":\"{}\",\"summary\":\"...\",\"evidence\":[\"path (document id)\"]}}", item.id).unwrap();
+    writeln!(text, "{{\"command\":\"submit_work\",\"id\":\"{}\",\"summary\":\"...\",\"evidence\":[\"path (document id)\"]{worker}}}", item.id).unwrap();
     writeln!(text, "```\n").unwrap();
 }
 

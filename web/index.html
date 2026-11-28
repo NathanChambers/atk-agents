@@ -380,7 +380,7 @@ function workState(item) {
   if (item.status === 'submitted') return { status: 'submitted', label: 'Awaiting team review', blockers: [] };
   if (blocked) return { status: 'blocked', label: 'Waiting on dependencies', blockers: blocked.context.blocked_by || [] };
   if (item.reviewed_by) return { status: 'in-progress', label: 'Changes requested', blockers: [] };
-  if (item.log?.length) return { status: 'in-progress', label: 'In progress', blockers: [] };
+  if (item.claim || item.checkpoint || item.log?.length) return { status: 'in-progress', label: 'In progress', blockers: [] };
   return { status: 'ready', label: 'Ready to start', blockers: [] };
 }
 
@@ -939,6 +939,8 @@ function workItemPage(id) {
   const kind = goal ? (state.template.goals || []).find((k) => k.id === goal.kind) : null;
   const deliverable = kind && item.deliverable ? kind.deliverables.find((d) => d.id === item.deliverable) : null;
   const outputs = doc.documents.filter((d) => d.work === id);
+  const checkpoint = item.status === 'open' ? item.checkpoint : null;
+  const evidenceFiles = item.evidence_files || [];
   const events = (item.log || []).map((entry) => ({ at: entry.at, html: `${roleChip(entry.by)} ${esc(entry.note)}` }));
   const timeline = [...events].map((event) => `<li><span class="faint" style="font-size:12px">${when(event.at)}</span><div>${event.html}</div></li>`);
   if (item.status !== 'open') timeline.push(`<li class="accept"><b>Submitted</b> ${esc(item.summary)}${item.evidence.length ? `<div class="faint" style="font-size:12px">${item.evidence.map(esc).join('<br>')}</div>` : ''}</li>`);
@@ -947,10 +949,12 @@ function workItemPage(id) {
     <div class="row wrap gap-s"><h1 class="grow" style="margin:0">${esc(item.task)}</h1>${workStatusChip(itemState)}${roleChip(item.role)}</div>
     <p class="muted">${goal ? `<a class="link" href="#/goal/${esc(goal.id)}">${esc(goal.statement)}</a>` : '<a class="link" href="#/work?view=items">All assignments</a>'}</p>
     ${blockers.length ? `<div class="banner">Waiting for ${blockers.map(esc).join(', ')}.</div>` : ''}
+    ${item.claim ? `<p class="muted">Claimed by ${esc(item.claim.worker)} Â· ${when(item.claim.at)}</p>` : ''}
     <div class="reader" style="margin-top:12px">
       <div class="grid">
-        <div class="card"><h2>Outputs</h2>${outputs.length ? `<div class="compact-list">${outputs.map(documentRow).join('')}</div>` : '<p class="faint">Nothing linked to this work item yet.</p>'}</div>
-        <div class="card"><h2>Progress</h2>${timeline.length ? `<ul class="timeline">${timeline.join('')}</ul>` : '<p class="faint">No progress logged yet. Agents log progress with log_work as they go.</p>'}</div>
+        <div class="card"><h2>Outputs</h2>${outputs.length ? `<div class="compact-list">${outputs.map(documentRow).join('')}</div>` : ''}${evidenceFiles.length ? `<h3>Version-bound files</h3><ul>${evidenceFiles.map((file) => `<li>${esc(file.path)} <code title="${esc(file.sha256)}">${esc(file.sha256.slice(0, 12))}</code></li>`).join('')}</ul>` : ''}${!outputs.length && !evidenceFiles.length ? '<p class="faint">Nothing linked to this work item yet.</p>' : ''}</div>
+        ${checkpoint ? `<div class="card"><h2>Latest checkpoint</h2><p>${esc(checkpoint.progress)}</p><p><b>Next action</b> ${esc(checkpoint.next_action)}</p>${checkpoint.blocker ? `<p><b>Blocker</b> ${esc(checkpoint.blocker)}</p>` : ''}${checkpoint.context ? `<p>${esc(checkpoint.context)}</p>` : ''}<p class="faint">${when(checkpoint.at)}</p></div>` : ''}
+        ${timeline.length || !checkpoint ? `<div class="card"><h2>Progress</h2>${timeline.length ? `<ul class="timeline">${timeline.join('')}</ul>` : '<p class="faint">No progress logged yet. Agents log progress with log_work as they go.</p>'}</div>` : ''}
         <details class="card"><summary style="cursor:pointer"><b>Brief</b> <span class="faint">what the role was given</span></summary><div id="brief-body" data-work="${esc(id)}" class="markdown" style="margin-top:10px"><p class="muted">Loading…</p></div></details>
       </div>
       <div class="meta">

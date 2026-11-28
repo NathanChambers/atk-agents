@@ -1,7 +1,9 @@
+mod evidence;
 mod gaps;
 mod render;
 mod template;
 
+pub use evidence::{EvidenceIssue, EvidenceReview, FileEvidence, HandoffEvidence};
 pub use gaps::{Gap, Severity, gap_summary, gaps};
 pub use render::{agent_files, brief, content_hash, execution_brief, render_claude_agent, render_codex_agent, role_description, workspace_instructions};
 pub use template::{DEFAULT_TEMPLATE, Ceremony, Deliverable, GoalKind, Phase, Recipe, Template, TemplateRole, Topic, recipe, recipe_methods, rule_catalog, rule_principle, template, template_ids};
@@ -259,16 +261,47 @@ pub struct WorkItem {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
     pub status: WorkStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim: Option<WorkClaim>,
     #[serde(default)]
     pub summary: String,
     #[serde(default)]
     pub evidence: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence_files: Vec<FileEvidence>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub handoff_evidence: Vec<HandoffEvidence>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prior_evidence_reviews: Vec<EvidenceReview>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewed_by: Option<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub review_notes: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub log: Vec<LogEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint: Option<WorkCheckpoint>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkCheckpoint {
+    pub at: u64,
+    pub progress: String,
+    pub next_action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkClaim {
+    pub worker: String,
+    pub at: u64,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -725,6 +758,11 @@ impl Document {
         for item in &self.work {
             self.role(&item.role)?;
             required_text("Work task", &item.task)?;
+            if let Some(claim) = &item.claim {
+                if item.status != WorkStatus::Open || valid_id(&claim.worker) == false {
+                    return Err(format!("Work item '{}' has an invalid active claim", item.id).into());
+                }
+            }
             for id in &item.requirements {
                 self.requirement(id)?;
             }
@@ -1049,14 +1087,18 @@ impl Document {
     }
 
     pub fn schedule(&self, goal: Option<&str>) -> (Vec<Vec<&WorkItem>>, Vec<&WorkItem>) {
-        let mut pending: Vec<&WorkItem> = self.work.iter().filter(|item| item.status == WorkStatus::Open && (goal.is_none() || item.goal.as_deref() == goal)).collect();
+        self.schedule_in_project(Path::new("."), goal)
+    }
+
+    pub fn schedule_in_project(&self, project: &Path, goal: Option<&str>) -> (Vec<Vec<&WorkItem>>, Vec<&WorkItem>) {
+        let mut pending: Vec<&WorkItem> = self.work.iter().filter(|item| item.status == WorkStatus::Open && item.claim.is_none() && (goal.is_none() || item.goal.as_deref() == goal)).collect();
         let mut placed: HashSet<&str> = HashSet::new();
         let mut waves = Vec::new();
         loop {
             let wave: Vec<&WorkItem> = pending.iter().copied().filter(|item| {
                 let (dependencies, unplanned) = self.dependencies(item);
                 let settled = dependencies.iter().all(|other| other.status == WorkStatus::Accepted || placed.contains(other.id.as_str()));
-                unplanned.is_empty() && settled
+                unplanned.is_empty() && settled && self.evidence_blockers(project, item).is_empty()
             }).collect();
             if wave.is_empty() {
                 break;
@@ -1879,6 +1921,7 @@ pub(crate) enum GoalClosureBlocker<'a> {
     Unassigned(&'a Deliverable),
     Unaccepted(&'a WorkItem),
     Dependencies(&'a WorkItem, Vec<String>),
+    StaleEvidence(&'a WorkItem, Vec<EvidenceIssue>),
     Verification(&'a Requirement),
     Approval(&'a DesignDocument),
 }
@@ -1890,6 +1933,10 @@ impl GoalClosureBlocker<'_> {
             Self::Unassigned(deliverable) => format!("required deliverable '{}' is unassigned", deliverable.id),
             Self::Unaccepted(work) => format!("work '{}' has not been accepted", work.id),
             Self::Dependencies(work, blockers) => format!("work '{}' still waits for {}", work.id, blockers.join(", ")),
+            Self::StaleEvidence(work, issues) => {
+                let reasons: Vec<_> = issues.iter().map(EvidenceIssue::message).collect();
+                format!("work '{}' needs current evidence: {}", work.id, reasons.join(", "))
+            }
             Self::Verification(requirement) => format!("requirement '{}' needs an independent passing verification for this goal", requirement.id),
             Self::Approval(document) => format!("design '{}' needs current approval", document.id),
         }
@@ -1901,6 +1948,7 @@ impl GoalClosureBlocker<'_> {
             Self::Unassigned(deliverable) => json!({"kind":"unassigned_deliverable","deliverable":deliverable.id}),
             Self::Unaccepted(work) => json!({"kind":"unaccepted_work","work":work.id}),
             Self::Dependencies(work, blocked_by) => json!({"kind":"work_dependencies","work":work.id,"blocked_by":blocked_by}),
+            Self::StaleEvidence(work, evidence) => json!({"kind":"stale_evidence","work":work.id,"evidence":evidence}),
             Self::Verification(requirement) => json!({"kind":"verification","requirement":requirement.id}),
             Self::Approval(document) => json!({"kind":"approval","document":document.id}),
         };
@@ -1919,26 +1967,45 @@ impl Document {
         if goal.status == GoalStatus::Open {
             for item in self.work.iter().filter(|item| item.goal.as_deref() == Some(id) && item.status != WorkStatus::Accepted) {
                 let (work, deliverables) = self.unsettled_dependencies(item);
-                if work.is_empty() && deliverables.is_empty() {
-                    if item.status == WorkStatus::Open {
+                let evidence = self.evidence_blockers(project, item);
+                if work.is_empty() && deliverables.is_empty() && evidence.is_empty() {
+                    if item.status == WorkStatus::Open && item.claim.is_none() {
                         runnable.push(&item.id);
                     }
                 } else {
                     let blocked_by: Vec<_> = work.iter().map(|id| json!({"work":id})).chain(deliverables.iter().map(|id| json!({"deliverable":id}))).collect();
-                    blocked_work.push(json!({"work":item.id,"blocked_by":blocked_by}));
+                    let mut entry = json!({"work":item.id,"blocked_by":blocked_by});
+                    if evidence.is_empty() == false {
+                        entry["evidence"] = json!(evidence);
+                    }
+                    blocked_work.push(entry);
                 }
 
                 if item.status == WorkStatus::Open && self.work_reviewer(item).is_none() {
                     review_blockers.push(json!({"work":item.id,"blocker":"no_independent_reviewer"}));
                 }
             }
-            close_blockers = self.goal_closure_blockers(project, goal).iter().map(GoalClosureBlocker::summary).collect();
+            close_blockers = self.checked_goal_closure_blockers(project, goal).iter().map(GoalClosureBlocker::summary).collect();
         }
-        let pending_reviews = if goal.status == GoalStatus::Open { self.pending_work_reviews(Some(id)) } else { Vec::new() };
-        Ok(json!({"goal":id,"status":goal.status,"runnable":runnable,"pending_reviews":pending_reviews,"review_blockers":review_blockers,"blocked_work":blocked_work,"close_blockers":close_blockers}))
+        let pending_reviews = if goal.status == GoalStatus::Open { self.pending_work_reviews_in_project(project, Some(id)) } else { Vec::new() };
+        let mut result = json!({"goal":id,"status":goal.status,"runnable":runnable,"pending_reviews":pending_reviews,"review_blockers":review_blockers,"blocked_work":blocked_work,"close_blockers":close_blockers});
+        let claimed_work = self.claimed_work(Some(id));
+        if claimed_work.is_empty() == false {
+            result["claimed_work"] = json!(claimed_work);
+        }
+        Ok(result)
+    }
+
+    pub fn claimed_work(&self, goal: Option<&str>) -> Vec<Value> {
+        let work = self.work.iter().filter(|item| goal.is_none() || item.goal.as_deref() == goal);
+        work.filter_map(|item| item.claim.as_ref().map(|claim| json!({"work":item.id,"worker":claim.worker,"at":claim.at}))).collect()
     }
 
     pub fn pending_work_reviews(&self, goal: Option<&str>) -> Vec<Value> {
+        self.pending_work_reviews_in_project(Path::new("."), goal)
+    }
+
+    pub fn pending_work_reviews_in_project(&self, project: &Path, goal: Option<&str>) -> Vec<Value> {
         let pending = self.work.iter().filter(|item| item.status == WorkStatus::Submitted && (goal.is_none() || item.goal.as_deref() == goal));
         pending.map(|item| {
             let Some(actor) = self.work_reviewer(item) else {
@@ -1948,6 +2015,11 @@ impl Document {
             let blocked_by = self.blockers(item);
             if blocked_by.is_empty() == false {
                 return json!({"work":item.id,"actor":actor,"blocker":"unaccepted_dependencies","blocked_by":blocked_by});
+            }
+            let mut evidence = item.file_evidence_issues(project);
+            evidence.extend(self.evidence_blockers(project, item));
+            if evidence.is_empty() == false {
+                return json!({"work":item.id,"actor":actor,"blocker":"stale_evidence","evidence":evidence});
             }
             json!({"work":item.id,"actor":actor})
         }).collect()
@@ -2025,6 +2097,18 @@ impl Document {
         blockers
     }
 
+    fn checked_goal_closure_blockers(&self, project: &Path, goal: &Goal) -> Vec<GoalClosureBlocker<'_>> {
+        let mut blockers = self.goal_closure_blockers(project, goal);
+        for item in self.work.iter().filter(|item| item.goal.as_deref() == Some(goal.id.as_str())) {
+            let mut evidence = item.file_evidence_issues(project);
+            evidence.extend(self.evidence_blockers(project, item));
+            if evidence.is_empty() == false {
+                blockers.push(GoalClosureBlocker::StaleEvidence(item, evidence));
+            }
+        }
+        blockers
+    }
+
     /// Close a goal using the current working directory to resolve project files.
     pub fn close_goal(&mut self, id: &str, by: &str, note: String) -> Result<()> {
         self.close_goal_in_project(Path::new("."), id, by, note)
@@ -2037,7 +2121,7 @@ impl Document {
         }
 
         if goal.status != GoalStatus::Closed {
-            let blockers = self.goal_closure_blockers(project, goal);
+            let blockers = self.checked_goal_closure_blockers(project, goal);
             if blockers.is_empty() == false {
                 let reasons: Vec<_> = blockers.iter().map(GoalClosureBlocker::message).collect();
                 return Err(format!("Goal '{id}' cannot close: {}", reasons.join("; ")).into());
@@ -2082,16 +2166,107 @@ impl Document {
             }
         }
 
-        self.work.push(WorkItem { id, role, task, requirements, goal, deliverable, method, depends_on, status: WorkStatus::Open, summary: String::new(), evidence: Vec::new(), reviewed_by: None, review_notes: String::new(), log: Vec::new() });
+        self.work.push(WorkItem { id, role, task, requirements, goal, deliverable, method, depends_on, status: WorkStatus::Open, claim: None, summary: String::new(), evidence: Vec::new(), evidence_files: Vec::new(), handoff_evidence: Vec::new(), prior_evidence_reviews: Vec::new(), reviewed_by: None, review_notes: String::new(), log: Vec::new(), checkpoint: None });
         self.validate()
     }
 
+    pub fn claim_work(&mut self, project: &Path, id: &str, worker: String) -> Result<()> {
+        if valid_id(&worker) == false {
+            return Err("Worker IDs allow lowercase letters, digits and hyphens, up to 64 characters".into());
+        }
+
+        let index = self.work_index(id)?;
+        let item = &self.work[index];
+        if item.status != WorkStatus::Open {
+            return Err(format!("Work item '{id}' is not open").into());
+        }
+
+        let mut blockers = self.blockers(item);
+        blockers.extend(self.evidence_blockers(project, item).iter().map(EvidenceIssue::message));
+        if blockers.is_empty() == false {
+            return Err(format!("Cannot claim work '{id}' while it waits for {}", blockers.join(", ")).into());
+        }
+
+        if let Some(claim) = &item.claim {
+            if claim.worker != worker {
+                return Err(format!("Work item '{id}' is already claimed by '{}'", claim.worker).into());
+            }
+            return Ok(());
+        }
+
+        self.work[index].claim = Some(WorkClaim { worker, at: unix_seconds() });
+        Ok(())
+    }
+
+    pub fn release_work(&mut self, id: &str, worker: &str, by: Option<&str>, reason: Option<String>) -> Result<bool> {
+        let index = self.work_index(id)?;
+        let item = &self.work[index];
+        if let Some(by) = by {
+            if self.has_authority(by, &item.role) == false {
+                return Err(format!("'{by}' has no authority over '{}', who owns work '{id}'", item.role).into());
+            }
+            required_text("Recovery reason", reason.as_deref().unwrap_or_default())?;
+        }
+
+        let Some(claim) = &item.claim else {
+            return Ok(false);
+        };
+        if claim.worker != worker {
+            return Err(format!("Work item '{id}' is claimed by '{}', not '{worker}'", claim.worker).into());
+        }
+
+        let item = &mut self.work[index];
+        item.claim = None;
+        if let Some(reason) = reason {
+            let by = by.unwrap_or(&item.role).to_owned();
+            let note = format!("Released claim held by '{worker}': {reason}");
+            item.log.push(LogEntry { at: unix_seconds(), by, note });
+        }
+        Ok(true)
+    }
+
+    pub fn require_work_worker(&self, id: &str, worker: Option<&str>) -> Result<()> {
+        let item = &self.work[self.work_index(id)?];
+        match (&item.claim, worker) {
+            (Some(claim), worker) if worker != Some(claim.worker.as_str()) => {
+                Err(format!("Work item '{id}' is claimed by '{}'; send that worker to change it", claim.worker).into())
+            }
+            (None, Some(_)) => Err(format!("Work item '{id}' has no active claim").into()),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn checkpoint_work(&mut self, id: &str, progress: String, next_action: String, blocker: Option<String>, context: Option<String>, worker: Option<String>) -> Result<&WorkCheckpoint> {
+        let index = self.work_index(id)?;
+        self.require_work_worker(id, worker.as_deref())?;
+        let item = &mut self.work[index];
+        if item.status != WorkStatus::Open {
+            return Err(format!("Work item '{id}' is not open").into());
+        }
+
+        required_text("Checkpoint progress", &progress)?;
+        required_text("Checkpoint next action", &next_action)?;
+        for (label, value) in [("Checkpoint blocker", &blocker), ("Checkpoint context", &context), ("Checkpoint worker", &worker)] {
+            if let Some(value) = value {
+                required_text(label, value)?;
+            }
+        }
+
+        let checkpoint = WorkCheckpoint { at: unix_seconds(), progress, next_action, blocker, context, worker };
+        Ok(item.checkpoint.insert(checkpoint))
+    }
+
     pub fn log_work(&mut self, id: &str, note: String) -> Result<()> {
+        self.log_work_as_worker(id, None, note)
+    }
+
+    pub fn log_work_as_worker(&mut self, id: &str, worker: Option<&str>, note: String) -> Result<()> {
         let index = self.work_index(id)?;
         if self.work[index].status == WorkStatus::Accepted {
             return Err(format!("Work item '{id}' is already accepted").into());
         }
 
+        self.require_work_worker(id, worker)?;
         required_text("Progress note", &note)?;
         let item = &mut self.work[index];
         let by = item.role.clone();
@@ -2100,25 +2275,37 @@ impl Document {
     }
 
     pub fn submit(&mut self, id: &str, summary: String, evidence: Vec<String>) -> Result<()> {
+        self.submit_in_project(Path::new("."), id, None, summary, evidence, Vec::new())
+    }
+
+    pub fn submit_in_project(&mut self, project: &Path, id: &str, worker: Option<&str>, summary: String, evidence: Vec<String>, evidence_files: Vec<String>) -> Result<()> {
         let index = self.work_index(id)?;
         if self.work[index].status != WorkStatus::Open {
             return Err(format!("Work item '{id}' is not open").into());
         }
 
-        let blockers = self.blockers(&self.work[index]);
+        self.require_work_worker(id, worker)?;
+        let item = &self.work[index];
+        let mut blockers = self.blockers(item);
+        blockers.extend(self.upstream_evidence_issues(project, item).iter().map(EvidenceIssue::message));
         if blockers.is_empty() == false {
             return Err(format!("Cannot submit work '{id}' while it waits for {}", blockers.join(", ")).into());
         }
 
-        if evidence.is_empty() {
+        if evidence.is_empty() && evidence_files.is_empty() {
             return Err("Submit evidence for the acceptance criteria, such as captures, renders or measurements".into());
         }
 
+        let files = evidence::fingerprint_evidence_files(project, evidence_files)?;
+        let handoffs = self.current_handoff_evidence(item);
         self.invalidate_work_verifications(index);
         let item = &mut self.work[index];
         item.status = WorkStatus::Submitted;
+        item.claim = None;
         item.summary = summary;
         item.evidence = evidence;
+        item.evidence_files = files;
+        item.handoff_evidence = handoffs;
         Ok(())
     }
 
@@ -2132,7 +2319,9 @@ impl Document {
         self.work_review_authority(item, by)?;
 
         if ruling == Ruling::Accept {
-            let blockers = self.blockers(item);
+            let mut blockers = self.blockers(item);
+            blockers.extend(item.file_evidence_issues(project).iter().map(EvidenceIssue::message));
+            blockers.extend(self.evidence_blockers(project, item).iter().map(EvidenceIssue::message));
             if blockers.is_empty() == false {
                 return Err(format!("Cannot accept work '{id}' while it waits for {}", blockers.join(", ")).into());
             }

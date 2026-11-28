@@ -78,6 +78,24 @@ Batch known steps in a JSON array or use the object form below. The MCP `batch` 
 
 Use `--debug` in CLI or MCP mode to write a JSONL trace under `.team/recordings/ID/`. It captures native requests, replies and the observed session revision before and after each request. Revisions are `null` when the request fails before loading the session or when no document exists. Run `atk-agents-cli --replay FILE` to read a trace as JSONL. Replay reads the record without running the commands.
 
+### Version-bound evidence
+
+Add project-relative local files to a submission with `evidence_files`. The tool records their SHA-256 hashes. Existing `evidence` entries still carry notes, URLs, and other unversioned evidence, and you can provide either field or both.
+
+```json
+{"command":"submit_work","id":"sensor-outline","summary":"64 mm contour exported.","evidence_files":["design/sensor-contour.json"]}
+```
+
+Changing or removing a version-bound file prevents work acceptance and blocks dependent work in `goal_readiness`, `schedule`, and its execution brief. Goal closure checks the same files. A dependent submission remembers the accepted versions it used, including version-bound files passed through intermediate work.
+
+Restore the original bytes to recover the accepted handoff. To replace them intentionally while the goal is open, an eligible reviewer can request a new review:
+
+```json
+{"command":"refresh_work_evidence","id":"sensor-outline","by":"tooling-lead","note":"Recheck the revised 68 mm contour."}
+```
+
+The work goes back to Submitted and keeps the previous fingerprint and review record. Review the replacement with `review_work`. After its acceptance, refresh and review accepted downstream work that needs to adopt the replacement. For a downstream submission still in review, reject it and submit it again against the current handoff. Historical closed goals keep their recorded reviews.
+
 | Command | Purpose |
 | --- | --- |
 | `create_team` | Start a team with `name` and optional `summary`. The agent asks what the team does and proposes roles for you to confirm. |
@@ -90,8 +108,11 @@ Use `--debug` in CLI or MCP mode to write a JSONL trace under `.team/recordings/
 | `decide` | Record a decision that `resolves` conflicting requirements, optionally rejecting some. Only a role with authority over every owner can decide. |
 | `create_goal`, `close_goal` | Start a goal of a template kind, such as `world-concept` or `character-concept`, or `custom`, and close it when every deliverable is accepted. Its gaps list each deliverable with its responsible role and method. |
 | `assign_work` | Assign a task to a role, optionally for a goal's `deliverable`, with extra `depends_on` work, and return its brief. Deliverables can only go to their owner or contributors. Dependency cycles are refused. |
+| `claim_work` | Claim a runnable assignment by `id` and `worker`, a run-specific ID. Returns the execution brief. Retry with the same worker to recover the existing claim. |
+| `release_work` | Release a claim by `id` and its current `worker`. A role with authority over the assigned role can recover the claim with `by` and `reason`. |
 | `schedule` | Group open work into waves using deliverable and work dependencies. Use `runnable` for work that can start now and `pending_reviews` for submitted work. |
 | `goal_readiness` | Read one `goal` for runnable work IDs, pending reviewers, unavailable reviewers on open assignments, unsettled dependencies and the structured reasons `close_goal` would refuse closure. |
+| `checkpoint_work` | Replace the latest checkpoint on an open assignment with `progress`, `next_action`, and optional `blocker` or `context`. Pass the current `worker` for claimed work. The execution brief shows it when work resumes. Keep using `log_work` for chronological notes. |
 | `submit_work`, `review_work` | Submit work with evidence, then accept it or send it back. The maker cannot review it. |
 | `verify` | Record a pass or fail with evidence. Roles that delivered the work cannot verify it. |
 | `link_document`, `unlink_document` | Register a document by `id` with its `owner`, `kind` (file, url, or an ATK tool session), `location` and the requirements it `covers`. Its `purpose` is `design` by default, which needs review and approval; `canon` for binding facts that every brief includes; or `reference` for inspiration and supporting material. Changing the location, coverage or purpose returns it to draft. |
@@ -108,6 +129,8 @@ Use `--debug` in CLI or MCP mode to write a JSONL trace under `.team/recordings/
 Teams are saved under `.team/sessions/ID/document.json`.
 
 Use `{"command":"brief","work":"ID","format":"execution"}` for a concise brief for an existing assignment. The MCP `brief` tool accepts the same `work` and `format` arguments. Execution briefs include the role's guidance, requirements, canon and handoffs. Use `help` with the name of a workflow command as `topic` for its fields and an example. Omit `format` to get the full brief with workflow examples.
+
+When several workers choose from the same queue, claim an item before starting. Active claims appear in `claimed_work` in schedule and readiness. Use that worker ID on `log_work` and `submit_work` until submission clears the claim. Unclaimed work still accepts those commands without a worker. For recovery, use the worker ID shown on the current claim so an old release cannot clear another worker's assignment.
 
 Use `{"command":"goal_readiness","goal":"ID"}` after planning work and before scheduling, reviewing or closing it. The query prefers the worker's closest manager for review, then looks for a role with authority over a requirement attached to that work. If `review_blockers` or `pending_reviews` reports `no_independent_reviewer`, check that the assignment covers the applicable accepted requirements. A work item owned by the root role can be reviewed by another role with authority over one of those requirements.
 

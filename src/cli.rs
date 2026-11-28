@@ -201,14 +201,40 @@ define_commands! {
     GoalReadiness {
         goal: String,
     },
+    CheckpointWork {
+        id: String,
+        progress: String,
+        next_action: String,
+        blocker: Option<String>,
+        context: Option<String>,
+        worker: Option<String>,
+    },
+    ClaimWork {
+        id: String,
+        worker: String,
+    },
+    ReleaseWork {
+        id: String,
+        worker: String,
+        by: Option<String>,
+        reason: Option<String>,
+    },
     LogWork {
         id: String,
+        worker: Option<String>,
         note: String,
     },
     SubmitWork {
         id: String,
+        worker: Option<String>,
         summary: String,
-        evidence: Vec<String>,
+        evidence: Option<Vec<String>>,
+        evidence_files: Option<Vec<String>>,
+    },
+    RefreshWorkEvidence {
+        id: String,
+        by: String,
+        note: String,
     },
     ReviewWork {
         id: String,
@@ -562,10 +588,11 @@ fn command_actor(command: &Command, document: Option<&Document>) -> Option<Strin
     let work_role = |id: &str| document.and_then(|team| team.work.iter().find(|item| item.id == id)).map(|item| item.role.clone());
     match command {
         Command::ProposeRequirements { by, .. } | Command::UpdateRequirement { by, .. } | Command::DecideRequirement { by, .. } | Command::Decide { by, .. } => Some(by.clone()),
-        Command::ReviewWork { by, .. } | Command::Verify { by, .. } | Command::Waive { by, .. } | Command::ReviewDocument { by, .. } => Some(by.clone()),
+        Command::ReviewWork { by, .. } | Command::RefreshWorkEvidence { by, .. } | Command::Verify { by, .. } | Command::Waive { by, .. } | Command::ReviewDocument { by, .. } => Some(by.clone()),
         Command::CreateGoal { by, .. } | Command::CloseGoal { by, .. } => Some(by.clone()),
         Command::AssignWork { role, .. } => Some(role.clone()),
-        Command::LogWork { id, .. } | Command::SubmitWork { id, .. } => work_role(id),
+        Command::ClaimWork { id, .. } | Command::CheckpointWork { id, .. } | Command::LogWork { id, .. } | Command::SubmitWork { id, .. } => work_role(id),
+        Command::ReleaseWork { id, by, .. } => by.clone().or_else(|| work_role(id)),
         Command::LinkDocument { document: input } => Some(input.owner.clone()),
         Command::ProposeLesson { by, .. } | Command::DecideLesson { by, .. } | Command::RetireLesson { by, .. } => Some(by.clone()),
         Command::WritePlaybook { by, .. } | Command::DecidePlaybook { by, .. } => Some(by.clone()),
@@ -732,14 +759,32 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
             let text = brief(document, project, &role, None, &[], Some(item))?;
             json!({"id":id,"method":item.method,"brief":text})
         }
-        Command::LogWork { id, note } => {
-            document.log_work(&id, note)?;
+        Command::ClaimWork { id, worker } => {
+            document.claim_work(project, &id, worker)?;
+            let item = document.work.iter().find(|item| item.id == id).expect("claimed work");
+            let text = execution_brief(document, project, item, &[])?;
+            json!({"id":id,"role":item.role,"claim":item.claim,"brief":text})
+        }
+        Command::ReleaseWork { id, worker, by, reason } => {
+            let released = document.release_work(&id, &worker, by.as_deref(), reason)?;
+            json!({"id":id,"released":released})
+        }
+        Command::CheckpointWork { id, progress, next_action, blocker, context, worker } => {
+            let checkpoint = document.checkpoint_work(&id, progress, next_action, blocker, context, worker)?;
+            json!({"id":id,"checkpoint":checkpoint})
+        }
+        Command::LogWork { id, worker, note } => {
+            document.log_work_as_worker(&id, worker.as_deref(), note)?;
             json!({"id":id,"entries":document.work.iter().find(|item| item.id == id).map(|item| item.log.len())})
         }
-        Command::SubmitWork { id, summary, evidence } => {
-            document.submit(&id, summary, evidence)?;
+        Command::SubmitWork { id, worker, summary, evidence, evidence_files } => {
+            document.submit_in_project(project, &id, worker.as_deref(), summary, evidence.unwrap_or_default(), evidence_files.unwrap_or_default())?;
             let linked = document.auto_link_evidence(project, &id)?;
             json!({"id":id,"linked_automatically":linked})
+        }
+        Command::RefreshWorkEvidence { id, by, note } => {
+            document.refresh_work_evidence(project, &id, &by, note)?;
+            json!({"id":id,"status":"submitted"})
         }
         Command::ReviewWork { id, by, ruling, notes } => {
             let reviewed = document.review(project, &id, &by, ruling, notes.unwrap_or_default())?;
@@ -792,13 +837,25 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
             json!({"phase":document.project.phase,"gaps":found})
         }
         Command::Schedule { goal } => {
-            let (waves, blocked) = document.schedule(goal.as_deref());
+            let (waves, blocked) = document.schedule_in_project(project, goal.as_deref());
             let runnable: Vec<_> = waves.first().into_iter().flatten().map(|item| item.id.as_str()).collect();
             let describe = |item: &atk_agents::WorkItem| json!({"id":item.id,"role":item.role,"task":item.task,"goal":item.goal,"deliverable":item.deliverable,"method":item.method,"status":item.status});
             let waves: Vec<_> = waves.iter().enumerate().map(|(position, wave)| json!({"wave":position + 1,"parallel":wave.len(),"work":wave.iter().map(|item| describe(item)).collect::<Vec<_>>()})).collect();
-            let blocked: Vec<_> = blocked.iter().map(|item| json!({"id":item.id,"role":item.role,"blocked_by":document.blockers(item)})).collect();
-            let pending_reviews = document.pending_work_reviews(goal.as_deref());
-            json!({"waves":waves,"blocked":blocked,"runnable":runnable,"pending_reviews":pending_reviews,"guidance":"Run the runnable items at the same time, one subagent per item, each acting as its role from brief with work set. Review submitted items and refresh the schedule after work is accepted."})
+            let blocked: Vec<_> = blocked.iter().map(|item| {
+                let mut entry = json!({"id":item.id,"role":item.role,"blocked_by":document.blockers(item)});
+                let evidence = document.evidence_blockers(project, item);
+                if evidence.is_empty() == false {
+                    entry["evidence"] = json!(evidence);
+                }
+                entry
+            }).collect();
+            let pending_reviews = document.pending_work_reviews_in_project(project, goal.as_deref());
+            let mut result = json!({"waves":waves,"blocked":blocked,"runnable":runnable,"pending_reviews":pending_reviews,"guidance":"Run the runnable items at the same time, one subagent per item, each acting as its role from brief with work set. Review submitted items and refresh the schedule after work is accepted."});
+            let claimed_work = document.claimed_work(goal.as_deref());
+            if claimed_work.is_empty() == false {
+                result["claimed_work"] = json!(claimed_work);
+            }
+            result
         }
         Command::GoalReadiness { goal } => document.goal_readiness(project, &goal)?,
         Command::Digest { goal } => digest_reply(document, goal.as_deref()),
@@ -896,10 +953,14 @@ fn command_example(name: &str) -> Option<Value> {
         "schedule" => json!({"command":"schedule","goal":"world"}),
         "goal_readiness" => json!({"command":"goal_readiness","goal":"world"}),
         "brief" => json!({"command":"brief","work":"world-palette"}),
+        "claim_work" => json!({"command":"claim_work","id":"world-palette","worker":"run-42"}),
+        "release_work" => json!({"command":"release_work","id":"world-palette","worker":"run-42"}),
+        "checkpoint_work" => json!({"command":"checkpoint_work","id":"world-palette","progress":"Exported the first sheet.","next_action":"Check colour-blind readability."}),
         "log_work" => json!({"command":"log_work","id":"world-palette","note":"Exported the first sheet; checking colour-blind readability next."}),
         "link_document" => json!({"command":"link_document","document":{"id":"world-palette","title":"World palette","owner":"art-director","kind":"file","purpose":"design","location":"design/concepts/world/palette.md","covers":["grounded-near-future"],"summary":"One sentence.","work":"world-palette","preview":"design/concepts/world/palette.png"}}),
         "propose_requirements" => json!({"command":"propose_requirements","by":"art-director","requirements":[{"id":"legible-labels","statement":"Labels are readable at their designed distance.","owner":"art-director","pillar":"readable-machines","parent":"component-language","priority":"should","origin":"discovered","rationale":"Found while drawing the palette.","acceptance":[{"text":"Labels read at 1 m in a 1080p capture","method":"inspect"}],"depends_on":[],"topics":[]}]}),
-        "submit_work" => json!({"command":"submit_work","id":"world-palette","summary":"What was produced.","evidence":["design/concepts/world/palette.md (document world-palette)"]}),
+        "submit_work" => json!({"command":"submit_work","id":"world-palette","summary":"Palette ready for review.","evidence":["Contrast checked."],"evidence_files":["design/concepts/world/palette.png"]}),
+        "refresh_work_evidence" => json!({"command":"refresh_work_evidence","id":"world-palette","by":"art-director","note":"Review the replacement palette export."}),
         "review_work" => json!({"command":"review_work","id":"world-palette","by":"creative-director","ruling":"accept","notes":"Why."}),
         "review_document" => json!({"command":"review_document","id":"world-palette","by":"tech-lead","ruling":"accept","notes":"Why."}),
         "approve_document" => json!({"command":"approve_document","id":"world-palette","ruling":"accept","notes":"The product owner's own words."}),
