@@ -7,7 +7,7 @@ use std::{
     collections::BTreeMap,
     env,
     io::{BufRead, BufReader, Read, Write},
-    net::{TcpListener, TcpStream},
+    net::{Ipv4Addr, TcpListener, TcpStream},
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender},
     thread,
@@ -20,6 +20,7 @@ fn main() -> Result<()> {
     let mut project = PathBuf::from(".");
     let mut session = String::from("default");
     let mut port = 0;
+    let mut lan = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         if matches!(arg.as_str(), "--version" | "-V") {
@@ -28,11 +29,15 @@ fn main() -> Result<()> {
         }
 
         if arg == "--help" || arg == "-h" {
-            println!("atk-agents [--project DIR] [--session ID] [--port PORT] [--headless]\nThe viewer prints its URL on startup. --headless is accepted for compatibility.\nOmit --port or pass 0 for an available port. Use --version or -V for build identity.");
+            println!("atk-agents [--project DIR] [--session ID] [--port PORT] [--lan] [--headless]\nThe viewer prints its URL on startup. --headless is accepted for compatibility.\nUse --lan to allow connections to the read-only viewer from other devices.\nOmit --port or pass 0 for an available port. Use --version or -V for build identity.");
             return Ok(());
         }
 
         if arg == "--headless" {
+            continue;
+        }
+        if arg == "--lan" {
+            lan = true;
             continue;
         }
 
@@ -46,9 +51,14 @@ fn main() -> Result<()> {
     }
 
     session_dir(&project, &session)?;
-    let listener = TcpListener::bind(("127.0.0.1", port))?;
-    let url = format!("http://{}", listener.local_addr()?);
+    let host = if lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
+    let listener = TcpListener::bind((host, port))?;
+    let port = listener.local_addr()?.port();
+    let url = format!("http://127.0.0.1:{port}");
     println!("Team viewer for {} at {url}", project.display());
+    if lan {
+        println!("LAN access: http://<LAN-IP>:{port}");
+    }
 
     let (events, subscribers) = mpsc::sync_channel(32);
     let watched_project = project.clone();

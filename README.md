@@ -39,7 +39,7 @@ Run `export_agents` in the intended team session to write its project instructio
 
 ## Open the viewer
 
-Run `atk-agents` from your project directory. Open the printed URL in your browser. Pass `--session ID` to select a specific team at startup. The viewer follows saved changes and shows:
+Run `atk-agents` from your project directory. Open the printed URL in your browser. Pass `--session ID` to select a specific team at startup. To share the read-only viewer on your local network, run `atk-agents --lan --port 7890` and open `http://<host LAN IP>:7890` on the other device. The viewer follows saved changes and shows:
 
 - **Overview** puts your review queue and active work first. **Project** holds the project description, progress, and the pillar-by-role coverage matrix.
 - **Review** shows pending decisions and decision history. Open a pending review to see the decision summary before the document.
