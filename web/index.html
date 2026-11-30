@@ -1206,17 +1206,37 @@ function listen() {
   events.addEventListener('change', () => { loadSessions().then(load); });
 }
 
+function showLoadMessage(message) {
+  state = null;
+  $('#nav').innerHTML = '';
+  $('#crumbs').textContent = session;
+  const notice = document.createElement('div');
+  notice.className = 'empty';
+  notice.textContent = message;
+  $('#content').replaceChildren(notice);
+}
+
 async function load() {
-  const response = await fetch(`/api/view?session=${encodeURIComponent(session)}`);
-  if (response.status === 404) {
-    state = null;
-    $('#nav').innerHTML = '';
-    $('#crumbs').textContent = session;
-    $('#content').innerHTML = '<div class="empty">Waiting for <code>create_team</code> in this session.</div>';
-    return;
+  const requested = session;
+  try {
+    const response = await fetch(`/api/view?session=${encodeURIComponent(requested)}`);
+    if (response.status === 404) {
+      if (session === requested) showLoadMessage('Waiting for create_team in this session.');
+      return;
+    }
+    if (!response.ok) {
+      const detail = (await response.text()).trim() || `HTTP ${response.status}`;
+      throw new Error(detail);
+    }
+
+    const team = await response.json();
+    if (session !== requested) return;
+
+    state = team;
+    render();
+  } catch (error) {
+    if (session === requested) showLoadMessage('Could not load this team. ' + error.message);
   }
-  state = await response.json();
-  render();
 }
 
 $('#session').addEventListener('change', () => {
