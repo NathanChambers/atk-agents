@@ -453,7 +453,7 @@ function overviewPage() {
     </section>
     <section class="section" id="overview-work">
       <div class="section-head"><h2>Active work</h2><a class="link" href="#/work">Browse goals and assignments</a></div>
-      ${goals.length || activeWork.length ? `<div class="compact-list">${goals.map(goalSummary).join('')}${activeWork.slice(0, 5).map(workRow).join('')}</div>` : '<div class="empty">No active goals or assignments.</div>'}
+      ${goals.length || activeWork.length ? `<div class="compact-list">${goals.map(goalSummary).join('')}${activeWork.slice(0, 5).map((item) => workRow(item)).join('')}</div>` : '<div class="empty">No active goals or assignments.</div>'}
     </section>
   </div>`;
 }

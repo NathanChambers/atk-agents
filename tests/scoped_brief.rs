@@ -66,6 +66,8 @@ fn compact_assignment_preserves_gap_actions_and_defers_the_brief() {
 
     let execution = request(&compact_project, brief_request.clone());
     assert_eq!(execution, request(&full_project, brief_request.clone()));
+    assert_eq!(execution["work"], "survey");
+    assert_eq!(execution["agent"], json!({"role":"lead","codex":".codex/agents/lead.toml","claude":".claude/agents/lead.md"}));
     assert!(execution["brief"].as_str().unwrap().contains("Plan the survey"));
 
     let batch = receipt(&compact_project, json!({"compact":true,"commands":[

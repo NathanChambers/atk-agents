@@ -152,6 +152,12 @@ define_commands! {
     RemoveRole {
         id: String,
     },
+    RetireRole {
+        id: String,
+        successor: String,
+        by: String,
+        reason: String,
+    },
     ProposeRequirements {
         by: String,
         requirements: Vec<RequirementInput>,
@@ -185,6 +191,10 @@ define_commands! {
         by: String,
         note: Option<String>,
     },
+    DeleteGoal {
+        id: String,
+        by: String,
+    },
     AssignWork {
         id: String,
         role: String,
@@ -194,6 +204,16 @@ define_commands! {
         deliverable: Option<String>,
         method: Option<String>,
         depends_on: Option<Vec<String>>,
+    },
+    ReassignWork {
+        id: String,
+        role: String,
+        by: String,
+        reason: String,
+    },
+    DeleteWork {
+        id: String,
+        by: String,
     },
     Schedule {
         goal: Option<String>,
@@ -590,7 +610,10 @@ fn command_actor(command: &Command, document: Option<&Document>) -> Option<Strin
         Command::ProposeRequirements { by, .. } | Command::UpdateRequirement { by, .. } | Command::DecideRequirement { by, .. } | Command::Decide { by, .. } => Some(by.clone()),
         Command::ReviewWork { by, .. } | Command::RefreshWorkEvidence { by, .. } | Command::Verify { by, .. } | Command::Waive { by, .. } | Command::ReviewDocument { by, .. } => Some(by.clone()),
         Command::CreateGoal { by, .. } | Command::CloseGoal { by, .. } => Some(by.clone()),
+        Command::DeleteGoal { by, .. } | Command::DeleteWork { by, .. } => Some(by.clone()),
         Command::AssignWork { role, .. } => Some(role.clone()),
+        Command::ReassignWork { by, .. } => Some(by.clone()),
+        Command::RetireRole { by, .. } => Some(by.clone()),
         Command::ClaimWork { id, .. } | Command::CheckpointWork { id, .. } | Command::LogWork { id, .. } | Command::SubmitWork { id, .. } => work_role(id),
         Command::ReleaseWork { id, by, .. } => by.clone().or_else(|| work_role(id)),
         Command::LinkDocument { document: input } => Some(input.owner.clone()),
@@ -722,6 +745,10 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
             document.remove_role(&id)?;
             json!({"id":id})
         }
+        Command::RetireRole { id, successor, by, reason } => {
+            document.retire_role(&id, &successor, &by, &reason)?;
+            json!({"id":id,"successor":successor})
+        }
         Command::ProposeRequirements { by, requirements } => {
             let ids = document.propose(&by, requirements)?;
             json!({"proposed":ids})
@@ -748,6 +775,14 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
             document.close_goal_in_project(project, &id, &by, note.unwrap_or_default())?;
             json!({"id":id,"status":"closed"})
         }
+        Command::DeleteGoal { id, by } => {
+            let deleted_work = document.delete_goal(&id, &by)?;
+            json!({"id":id,"deleted_work":deleted_work})
+        }
+        Command::DeleteWork { id, by } => {
+            document.delete_work(&id, &by)?;
+            json!({"id":id})
+        }
         Command::AssignWork { id, role, task, requirements, goal, deliverable, method, depends_on } => {
             document.assign(WorkInput { id: id.clone(), role: role.clone(), task, requirements: requirements.unwrap_or_default(), goal, deliverable, method, depends_on: depends_on.unwrap_or_default() })?;
             let item = document.work.iter().find(|item| item.id == id).expect("assigned work");
@@ -758,6 +793,10 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
 
             let text = brief(document, project, &role, None, &[], Some(item))?;
             json!({"id":id,"method":item.method,"brief":text})
+        }
+        Command::ReassignWork { id, role, by, reason } => {
+            document.reassign_work(&id, &role, &by, &reason)?;
+            json!({"id":id,"role":role})
         }
         Command::ClaimWork { id, worker } => {
             document.claim_work(project, &id, worker)?;
@@ -866,17 +905,27 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
                 None => None,
             };
             let requirements = requirements.unwrap_or_default();
-            let text = match format {
+            match format {
                 Some(BriefFormat::Execution) => {
                     let item = item.ok_or("brief format 'execution' needs a work item")?;
-                    execution_brief(document, project, item, &requirements)?
+                    let text = execution_brief(document, project, item, &requirements)?;
+                    let role = &item.role;
+                    json!({
+                        "work":item.id,
+                        "agent":{
+                            "role":role,
+                            "codex":format!(".codex/agents/{role}.toml"),
+                            "claude":format!(".claude/agents/{role}.md")
+                        },
+                        "brief":text
+                    })
                 }
                 None => {
                     let role = role.or_else(|| item.map(|item| item.role.clone())).ok_or("brief needs a role or a work item")?;
-                    brief(document, project, &role, task.as_deref(), &requirements, item)?
+                    let text = brief(document, project, &role, task.as_deref(), &requirements, item)?;
+                    json!({"brief":text})
                 }
-            };
-            json!({"brief":text})
+            }
         }
         Command::RenderAgent { role, target } => {
             let found = document.role(&role)?;
@@ -949,7 +998,11 @@ fn rules_reply(document: Option<&Document>) -> Value {
 fn command_example(name: &str) -> Option<Value> {
     let example = match name {
         "create_goal" => json!({"command":"create_goal","id":"world","kind":"world-concept","statement":"Concept the world","by":"creative-director"}),
+        "delete_goal" => json!({"command":"delete_goal","id":"world","by":"creative-director"}),
+        "delete_work" => json!({"command":"delete_work","id":"world-palette","by":"art-director"}),
         "assign_work" => json!({"command":"assign_work","id":"world-palette","role":"art-director","task":"Fix the world palette","goal":"world","deliverable":"palette","requirements":["grounded-near-future"],"depends_on":[]}),
+        "reassign_work" => json!({"command":"reassign_work","id":"world-palette","role":"visual-designer","by":"creative-director","reason":"Transfer open work to the specialist responsible for palettes."}),
+        "retire_role" => json!({"command":"retire_role","id":"tool-engineer","successor":"tooling-lead","by":"tooling-lead","reason":"Tool owners handle implementation and the lead maintains shared requirements."}),
         "schedule" => json!({"command":"schedule","goal":"world"}),
         "goal_readiness" => json!({"command":"goal_readiness","goal":"world"}),
         "brief" => json!({"command":"brief","work":"world-palette"}),

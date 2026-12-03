@@ -250,6 +250,8 @@ pub struct RequirementPatch {
 pub struct WorkItem {
     pub id: String,
     pub role: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivered_by: Option<String>,
     pub task: String,
     pub requirements: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -574,6 +576,8 @@ pub struct Document {
     pub pillars: Vec<Pillar>,
     #[serde(default)]
     pub roles: Vec<Role>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retired_roles: Vec<Role>,
     #[serde(default)]
     pub requirements: Vec<Requirement>,
     #[serde(default)]
@@ -604,7 +608,7 @@ impl Document {
         let phase = source.phases[0].id.clone();
         let project = Project { name, template: template_id, summary, phase, ceremony: None };
 
-        let document = Self { version: 1, revision: 0, project, pillars: Vec::new(), roles: Vec::new(), requirements: Vec::new(), work: Vec::new(), decisions: Vec::new(), waivers: Vec::new(), documents: Vec::new(), goals: Vec::new(), lessons: Vec::new(), playbooks: Vec::new(), team_template: None, exports: BTreeMap::new() };
+        let document = Self { version: 1, revision: 0, project, pillars: Vec::new(), roles: Vec::new(), retired_roles: Vec::new(), requirements: Vec::new(), work: Vec::new(), decisions: Vec::new(), waivers: Vec::new(), documents: Vec::new(), goals: Vec::new(), lessons: Vec::new(), playbooks: Vec::new(), team_template: None, exports: BTreeMap::new() };
         document.validate()?;
         Ok(document)
     }
@@ -616,7 +620,7 @@ impl Document {
 
         let phase = package.template.phases.first().ok_or("The package's template has no phases")?.id.clone();
         let project = Project { name, template: package.template.id.clone(), summary, phase, ceremony: None };
-        let document = Self { version: 1, revision: 0, project, pillars: Vec::new(), roles: package.roles, requirements: Vec::new(), work: Vec::new(), decisions: Vec::new(), waivers: Vec::new(), documents: Vec::new(), goals: Vec::new(), lessons: package.lessons, playbooks: package.playbooks, team_template: Some(package.template), exports: BTreeMap::new() };
+        let document = Self { version: 1, revision: 0, project, pillars: Vec::new(), roles: package.roles, retired_roles: Vec::new(), requirements: Vec::new(), work: Vec::new(), decisions: Vec::new(), waivers: Vec::new(), documents: Vec::new(), goals: Vec::new(), lessons: package.lessons, playbooks: package.playbooks, team_template: Some(package.template), exports: BTreeMap::new() };
         document.validate()?;
         Ok(document)
     }
@@ -695,7 +699,7 @@ impl Document {
         }
 
         unique_ids("pillar", self.pillars.iter().map(|pillar| pillar.id.as_str()))?;
-        unique_ids("role", self.roles.iter().map(|role| role.id.as_str()))?;
+        unique_ids("role", self.roles.iter().chain(&self.retired_roles).map(|role| role.id.as_str()))?;
         unique_ids("requirement", self.requirements.iter().map(|requirement| requirement.id.as_str()))?;
         unique_ids("work item", self.work.iter().map(|item| item.id.as_str()))?;
         unique_ids("decision", self.decisions.iter().map(|decision| decision.id.as_str()))?;
@@ -757,6 +761,9 @@ impl Document {
 
         for item in &self.work {
             self.role(&item.role)?;
+            if let Some(role) = &item.delivered_by {
+                self.historical_role(role)?;
+            }
             required_text("Work task", &item.task)?;
             if let Some(claim) = &item.claim {
                 if item.status != WorkStatus::Open || valid_id(&claim.worker) == false {
@@ -777,14 +784,14 @@ impl Document {
         self.validate_work_cycles()?;
 
         for decision in &self.decisions {
-            self.role(&decision.by)?;
+            self.historical_role(&decision.by)?;
             for id in &decision.resolves {
                 self.requirement(id)?;
             }
         }
 
         for waiver in &self.waivers {
-            self.role(&waiver.by)?;
+            self.historical_role(&waiver.by)?;
             required_text("Waiver reason", &waiver.reason)?;
         }
 
@@ -807,7 +814,7 @@ impl Document {
         }
 
         for review in &document.reviews {
-            self.role(&review.by)?;
+            self.historical_role(&review.by)?;
         }
 
         if document.kind == DocumentKind::File {
@@ -906,7 +913,7 @@ impl Document {
     fn validate_requirement(&self, requirement: &Requirement) -> Result<()> {
         required_text("Requirement statement", &requirement.statement)?;
         self.role(&requirement.owner)?;
-        self.role(&requirement.proposed_by)?;
+        self.historical_role(&requirement.proposed_by)?;
         if let Some(pillar) = &requirement.pillar {
             self.pillar(pillar)?;
         }
@@ -930,7 +937,7 @@ impl Document {
         }
 
         for verification in &requirement.verifications {
-            self.role(&verification.by)?;
+            self.historical_role(&verification.by)?;
         }
         Ok(())
     }
@@ -1020,6 +1027,11 @@ impl Document {
     pub fn role(&self, id: &str) -> Result<&Role> {
         let found = self.roles.iter().find(|role| role.id == id);
         found.ok_or_else(|| format!("Unknown role '{id}'").into())
+    }
+
+    fn historical_role(&self, id: &str) -> Result<&Role> {
+        self.roles.iter().chain(&self.retired_roles).find(|role| role.id == id)
+            .ok_or_else(|| format!("Unknown role '{id}'").into())
     }
 
     pub fn pillar(&self, id: &str) -> Result<&Pillar> {
@@ -1176,7 +1188,7 @@ impl Document {
     pub fn makers(&self, requirement: &str) -> HashSet<String> {
         let delivered = self.work.iter().filter(|item| item.status != WorkStatus::Open);
         let covering = delivered.filter(|item| item.requirements.iter().any(|id| id == requirement));
-        covering.map(|item| item.role.clone()).collect()
+        covering.map(|item| item.delivered_by.as_ref().unwrap_or(&item.role).clone()).collect()
     }
 
     pub fn is_live(requirement: &Requirement) -> bool {
@@ -1254,6 +1266,68 @@ impl Document {
         }
 
         self.roles.retain(|role| role.id != id);
+        Ok(())
+    }
+
+    pub fn retire_role(&mut self, id: &str, successor: &str, by: &str, reason: &str) -> Result<()> {
+        let retiring = self.role(id)?.clone();
+        self.role(successor)?;
+        self.role(by)?;
+        required_text("Retirement reason", reason)?;
+        if id == successor || id == by || !self.has_authority(by, id) || !self.has_authority(by, successor) {
+            return Err(format!("Retiring '{id}' requires a different successor and authority over both roles").into());
+        }
+
+        let mut candidate = self.clone();
+        for role in &mut candidate.roles {
+            if role.reports_to.as_deref() == Some(id) {
+                role.reports_to = Some(successor.to_owned());
+            }
+        }
+        for requirement in &mut candidate.requirements {
+            if requirement.owner == id {
+                requirement.owner = successor.to_owned();
+            }
+        }
+        for item in &mut candidate.work {
+            if item.role != id {
+                continue;
+            }
+            if item.claim.is_some() || item.status == WorkStatus::Submitted {
+                return Err(format!("Resolve the claim or review for work '{}' before retiring '{id}'", item.id).into());
+            }
+            if item.status == WorkStatus::Accepted && item.delivered_by.is_none() {
+                item.delivered_by = Some(id.to_owned());
+            }
+            item.role = successor.to_owned();
+            let note = format!("Transferred from '{id}' to '{successor}' on role retirement: {reason}");
+            item.log.push(LogEntry { at: unix_seconds(), by: by.to_owned(), note });
+        }
+        for document in &mut candidate.documents {
+            if document.owner == id {
+                document.owner = successor.to_owned();
+            }
+        }
+        for goal in &mut candidate.goals {
+            if goal.by == id {
+                goal.by = successor.to_owned();
+            }
+        }
+        for lesson in &mut candidate.lessons {
+            if lesson.role.as_deref() == Some(id) {
+                lesson.role = Some(successor.to_owned());
+            }
+        }
+        for playbook in &mut candidate.playbooks {
+            if playbook.role == id {
+                playbook.role = successor.to_owned();
+            }
+        }
+
+        candidate.roles.retain(|role| role.id != id);
+        candidate.retired_roles.push(retiring);
+        candidate.validate()?;
+        *self = candidate;
         Ok(())
     }
 
@@ -1400,6 +1474,7 @@ impl Document {
     }
 
     pub fn verify(&mut self, id: &str, verification: Verification) -> Result<()> {
+        self.role(&verification.by)?;
         let index = self.requirement_index(id)?;
         let requirement = &self.requirements[index];
         if matches!(requirement.status, Status::Proposed | Status::Rejected) {
@@ -2134,6 +2209,73 @@ impl Document {
         Ok(())
     }
 
+    pub fn delete_goal(&mut self, id: &str, by: &str) -> Result<Vec<String>> {
+        let goal = self.goal(id)?;
+        if self.has_authority(by, &goal.by) == false {
+            return Err(format!("'{by}' has no authority over '{}', who leads this goal", goal.by).into());
+        }
+
+        let deleted: Vec<_> = self.work.iter()
+            .filter(|item| item.goal.as_deref() == Some(id))
+            .map(|item| item.id.clone())
+            .collect();
+        self.remove_work_items(&deleted, Some(id));
+        self.goals.retain(|goal| goal.id != id);
+        Ok(deleted)
+    }
+
+    pub fn delete_work(&mut self, id: &str, by: &str) -> Result<()> {
+        let item = &self.work[self.work_index(id)?];
+        if self.has_authority(by, &item.role) == false {
+            return Err(format!("'{by}' has no authority over '{}', who owns work '{id}'", item.role).into());
+        }
+
+        self.remove_work_items(&[id.to_owned()], None);
+        Ok(())
+    }
+
+    fn remove_work_items(&mut self, ids: &[String], goal: Option<&str>) {
+        let removed: HashSet<_> = ids.iter().map(String::as_str).collect();
+        self.work.retain(|item| removed.contains(item.id.as_str()) == false);
+        for item in &mut self.work {
+            item.depends_on.retain(|id| removed.contains(id.as_str()) == false);
+            item.handoff_evidence.retain(|evidence| removed.contains(evidence.work.as_str()) == false);
+            for review in &mut item.prior_evidence_reviews {
+                review.handoffs.retain(|evidence| removed.contains(evidence.work.as_str()) == false);
+            }
+        }
+
+        for document in &mut self.documents {
+            if document.work.as_deref().is_some_and(|id| removed.contains(id)) {
+                document.work = None;
+            }
+        }
+
+        let references_deleted_work = |verification: &Verification| {
+            verification.work.as_deref().is_some_and(|id| removed.contains(id))
+        };
+        for requirement in &mut self.requirements {
+            if requirement.verifications.last().is_some_and(references_deleted_work)
+                && matches!(requirement.status, Status::Verified | Status::Failed)
+            {
+                requirement.status = Status::Accepted;
+            }
+            requirement.verifications.retain(|verification| references_deleted_work(verification) == false);
+        }
+
+        let removed_target = |target: &str| {
+            let base = target.split('/').next().unwrap_or(target);
+            base.strip_prefix("work:").is_some_and(|id| removed.contains(id))
+                || base.strip_prefix("goal:").is_some_and(|id| Some(id) == goal)
+        };
+        self.waivers.retain(|waiver| removed_target(&waiver.target) == false);
+        for lesson in &mut self.lessons {
+            if lesson.source.as_deref().is_some_and(removed_target) {
+                lesson.source = None;
+            }
+        }
+    }
+
     pub fn assign(&mut self, input: WorkInput) -> Result<()> {
         let WorkInput { id, role, task, requirements, goal, deliverable, method, depends_on } = input;
         if self.work.iter().any(|item| item.id == id) {
@@ -2166,8 +2308,42 @@ impl Document {
             }
         }
 
-        self.work.push(WorkItem { id, role, task, requirements, goal, deliverable, method, depends_on, status: WorkStatus::Open, claim: None, summary: String::new(), evidence: Vec::new(), evidence_files: Vec::new(), handoff_evidence: Vec::new(), prior_evidence_reviews: Vec::new(), reviewed_by: None, review_notes: String::new(), log: Vec::new(), checkpoint: None });
+        self.work.push(WorkItem { id, role, delivered_by: None, task, requirements, goal, deliverable, method, depends_on, status: WorkStatus::Open, claim: None, summary: String::new(), evidence: Vec::new(), evidence_files: Vec::new(), handoff_evidence: Vec::new(), prior_evidence_reviews: Vec::new(), reviewed_by: None, review_notes: String::new(), log: Vec::new(), checkpoint: None });
         self.validate()
+    }
+
+    pub fn reassign_work(&mut self, id: &str, role: &str, by: &str, reason: &str) -> Result<()> {
+        self.role(role)?;
+        required_text("Reassignment reason", reason)?;
+        let index = self.work_index(id)?;
+        let item = &self.work[index];
+        if !self.has_authority(by, &item.role) || !self.has_authority(by, role) {
+            return Err(format!("'{by}' must have authority over '{}' and '{role}'", item.role).into());
+        }
+
+        if item.status != WorkStatus::Open || item.claim.is_some() {
+            return Err(format!("Work item '{id}' must be open and unclaimed to reassign it").into());
+        }
+
+        if let (Some(goal), Some(deliverable)) = (&item.goal, &item.deliverable) {
+            if self.deliverable(goal, deliverable).is_some_and(|spec| !spec.involves(role)) {
+                return Err(format!("'{role}' is not responsible for deliverable '{deliverable}'").into());
+            }
+        }
+
+        if item.role == role {
+            return Ok(());
+        }
+
+        let previous_role = std::mem::replace(&mut self.work[index].role, role.to_owned());
+        if let Err(error) = self.validate() {
+            self.work[index].role = previous_role;
+            return Err(error);
+        }
+
+        let note = format!("Reassigned from '{previous_role}' to '{role}': {reason}");
+        self.work[index].log.push(LogEntry { at: unix_seconds(), by: by.to_owned(), note });
+        Ok(())
     }
 
     pub fn claim_work(&mut self, project: &Path, id: &str, worker: String) -> Result<()> {

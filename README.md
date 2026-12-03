@@ -62,7 +62,7 @@ Follow the project’s preflight instructions. With the goal ID in hand, send on
 {"commands":[{"command":"inspect","goal":"release"},{"command":"goal_readiness","goal":"release"}],"compact":true}
 ```
 
-Use `runnable`, `blocked_work`, and `pending_reviews` to choose the next action. Once you identify matching runnable work, request its execution brief with `{"command":"brief","work":"smoke-test","format":"execution"}`. The brief includes accepted predecessor evidence. If you need to discover the goal or check team-wide gaps, start with `status` and narrow `inspect` as you find IDs.
+Use `runnable`, `blocked_work`, and `pending_reviews` to choose the next action. Once you identify matching runnable work, request its execution brief with `{"command":"brief","work":"smoke-test","format":"execution"}`. The brief includes accepted predecessor evidence. The execution response also returns `work` and `agent`, with the assigned role ID and project-relative `codex` and `claude` export paths. Select the exported agent by role in the host and pass it the `brief` string. If you need to discover the goal or check team-wide gaps, start with `status` and narrow `inspect` as you find IDs.
 
 ### Batch commands
 
@@ -107,6 +107,7 @@ The work goes back to Submitted and keeps the previous fingerprint and review re
 | `decide_requirement` | Accept or reject a proposal. The proposer cannot rule on its own proposal. |
 | `decide` | Record a decision that `resolves` conflicting requirements, optionally rejecting some. Only a role with authority over every owner can decide. |
 | `create_goal`, `close_goal` | Start a goal of a template kind, such as `world-concept` or `character-concept`, or `custom`, and close it when every deliverable is accepted. Its gaps list each deliverable with its responsible role and method. |
+| `delete_goal`, `delete_work` | Delete a goal and all of its tasks or delete a single task. Supply the record `id` and acting role `by`. |
 | `assign_work` | Assign a task to a role, optionally for a goal's `deliverable`, with extra `depends_on` work, and return its brief. Deliverables can only go to their owner or contributors. Dependency cycles are refused. |
 | `claim_work` | Claim a runnable assignment by `id` and `worker`, a run-specific ID. Returns the execution brief. Retry with the same worker to recover the existing claim. |
 | `release_work` | Release a claim by `id` and its current `worker`. A role with authority over the assigned role can recover the claim with `by` and `reason`. |
@@ -131,6 +132,19 @@ Teams are saved under `.team/sessions/ID/document.json`.
 Use `{"command":"brief","work":"ID","format":"execution"}` for a concise brief for an existing assignment. The MCP `brief` tool accepts the same `work` and `format` arguments. Execution briefs include the role's guidance, requirements, canon and handoffs. Use `help` with the name of a workflow command as `topic` for its fields and an example. Omit `format` to get the full brief with workflow examples.
 
 When several workers choose from the same queue, claim an item before starting. Active claims appear in `claimed_work` in schedule and readiness. Use that worker ID on `log_work` and `submit_work` until submission clears the claim. Unclaimed work still accepts those commands without a worker. For recovery, use the worker ID shown on the current claim so an old release cannot clear another worker's assignment.
+
+### Delete goals or tasks
+
+Use `delete_goal` as the goal lead or its manager. The reply lists the removed task IDs in `deleted_work`, including any claimed tasks. Use `delete_work` as the task owner or its manager to remove one task. Deletion clears dependencies and evidence references to the deleted tasks, detaches linked document entries, and keeps project files. If the latest requirement verification cites a deleted task, the requirement returns to accepted for fresh verification.
+
+Send a single command or use the existing batch on either CLI or MCP. A failed batch leaves the session unchanged. Set `dry_run` to preview the cascade.
+
+```json
+{"commands":[
+  {"command":"delete_goal","id":"exploration","by":"lead"},
+  {"command":"delete_work","id":"standalone-draft","by":"lead"}
+],"dry_run":true}
+```
 
 Use `{"command":"goal_readiness","goal":"ID"}` after planning work and before scheduling, reviewing or closing it. The query prefers the worker's closest manager for review, then looks for a role with authority over a requirement attached to that work. If `review_blockers` or `pending_reviews` reports `no_independent_reviewer`, check that the assignment covers the applicable accepted requirements. A work item owned by the root role can be reviewed by another role with authority over one of those requirements.
 
