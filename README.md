@@ -11,12 +11,6 @@ Set up a project team with an AI agent: vision, pillars, roles, traceable requir
 - Assign work with generated briefs, review submissions, and verify requirements with evidence from a role that did not do the work.
 - Export each role as a Claude Code subagent (`.claude/agents/*.md`) and a Codex custom agent (`.codex/agents/*.toml`).
 
-## How it guides the agent
-
-Every editing reply includes `gaps`, focused on the role that acted; read-only replies carry only counts. The gaps are what the team is missing or has not verified, ordered blocking first. A gap names the rule it comes from, the role expected to act, what to do (derive, refine, decide, verify and so on), the command to send, and the context needed. The tool checks structure and authority. The agent writes the content, so requirements keep growing as work reveals new needs.
-
-The rules come from common project practice, such as single accountable owners (RACI), verifiable requirements (ISO/IEC/IEEE 29148), independent verification, team-size limits and stage-gated phases. Send `{"command":"rules"}` to read them with their sources. The first template, `game`, describes a small game development team with concept, pre-production, production and release phases. Treat both as a starting point to refine through use.
-
 ## Install
 
 Install a stable Rust toolchain. From the atk-agents source checkout, run:
@@ -49,6 +43,12 @@ Run `atk-agents` from your project directory. Open the printed URL in your brows
 - **Work** separates goals from assignments. Open a goal to reach its deliverables and linked outputs. **Team checks** lists follow-ups by role. Routine checks are hidden by default.
 
 Every requirement, role, pillar and document links to the others, and each page has its own address, such as `#/requirement/eva`. Press `/` to search.
+
+## How it guides the agent
+
+Every editing reply includes `gaps`, focused on the role that acted; read-only replies carry only counts. The gaps are what the team is missing or has not verified, ordered blocking first. A gap names the rule it comes from, the role expected to act, what to do (derive, refine, decide, verify and so on), the command to send, and the context needed. The tool checks structure and authority. The agent writes the content, so requirements keep growing as work reveals new needs.
+
+The rules come from common project practice, such as single accountable owners (RACI), verifiable requirements (ISO/IEC/IEEE 29148), independent verification, team-size limits and stage-gated phases. Send `{"command":"rules"}` to read them with their sources. The first template, `game`, describes a small game development team with concept, pre-production, production and release phases. Treat both as a starting point to refine through use.
 
 ## Commands
 
