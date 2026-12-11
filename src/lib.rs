@@ -2,6 +2,7 @@ mod evidence;
 mod gaps;
 mod render;
 mod template;
+pub mod viewer_context;
 
 pub use evidence::{EvidenceIssue, EvidenceReview, FileEvidence, HandoffEvidence};
 pub use gaps::{Gap, Severity, gap_summary, gaps};

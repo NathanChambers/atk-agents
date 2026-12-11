@@ -44,6 +44,8 @@ Run `atk-agents` from your project directory. Open the printed URL in your brows
 
 Every requirement, role, pillar and document links to the others, and each page has its own address, such as `#/requirement/eva`. Press `/` to search.
 
+In the local viewer, open **Snapshots** and select **Capture** to save the current page, selected record, and filters. A blank name uses a short default such as **Snapshot 1**. The list can restore, delete, or copy a reference to each snapshot. Paste the copied reference into your agent conversation. The agent can call `viewer_snapshot` with that ID or `list_viewer_snapshots` to find saved views. To ask about the open viewer without creating a snapshot, use `list_viewer_sessions` and `viewer_context`. Pass an ID to `viewer_context` when multiple tabs are active. These commands are available through the CLI and MCP, and capture operations leave the saved team revision unchanged.
+
 ## How it guides the agent
 
 Every editing reply includes `gaps`, focused on the role that acted; read-only replies carry only counts. The gaps are what the team is missing or has not verified, ordered blocking first. A gap names the rule it comes from, the role expected to act, what to do (derive, refine, decide, verify and so on), the command to send, and the context needed. The tool checks structure and authority. The agent writes the content, so requirements keep growing as work reveals new needs.
@@ -77,6 +79,14 @@ Batch known steps in a JSON array or use the object form below. The MCP `batch` 
 - A failed batch command reports the one-based `failed_command`, the command name when available, and `document_saved: false`.
 
 Use `--debug` in CLI or MCP mode to write a JSONL trace under `.team/recordings/ID/`. It captures native requests, replies and the observed session revision before and after each request. Revisions are `null` when the request fails before loading the session or when no document exists. Run `atk-agents-cli --replay FILE` to read a trace as JSONL. Replay reads the record without running the commands.
+
+### Background editor jobs
+
+Send `batch_submit` through the CLI or MCP with a stable `id` and a `commands` array when a job needs to outlive its client connection. Repeat the same ID and commands if you lose the acknowledgement. Poll `batch_status` with that ID and add `"reply":1` to retrieve the first saved command reply.
+
+The background job stops at the first failure and retains earlier successful commands. To save several team edits together, submit a single native `batch` command inside the job.
+
+Use `editor_lease` with the action `status`, `renew`, `pin`, `unpin`, or `close_when_idle` to control the session's editor lifetime.
 
 ### Version-bound evidence
 

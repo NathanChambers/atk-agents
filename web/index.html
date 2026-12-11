@@ -174,6 +174,17 @@ figure.audio details img { margin: 6px 0 0 }
 #lightbox .stage.fit img { max-width: calc(100vw - 32px); max-height: calc(100dvh - 80px); cursor: zoom-in }
 #lightbox .zoom { min-width: 54px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums }
 
+#view-snapshots { width: min(490px, calc(100vw - 32px)); max-height: 80dvh; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text) }
+#view-snapshots::backdrop { background: #0009 }
+#view-snapshots h2 { margin: 0 auto 0 0 }
+#snapshot-form { margin-top: 12px }
+#snapshot-form input, #snapshot-reference { min-width: 0 }
+#snapshot-reference { width: 100% }
+#snapshot-list { padding: 0; margin: 12px 0; list-style: none }
+#snapshot-list li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+#snapshot-list .snapshot-actions { display: flex; flex-wrap: wrap; gap: 4px }
+#snapshot-status { min-height: 1.5em; color: var(--muted) }
+
 .gap { display: grid; gap: 4px; padding: 10px 12px; background: var(--panel); border-left: 3px solid var(--info) }
 .gap.blocking { border-left-color: var(--blocking) } .gap.warning { border-left-color: var(--warning) }
 .gap details { font-size: 12px; color: var(--muted) } .gap summary { cursor: pointer; color: var(--faint) }
@@ -213,6 +224,7 @@ table.plain { width: 100%; border-collapse: collapse; font-size: 13px } table.pl
           <input id="search" type="search" placeholder="Search project  ( / )" autocomplete="off" aria-label="Search project">
           <div class="results" id="results" hidden></div>
         </div>
+        <button id="open-snapshots" type="button" aria-haspopup="dialog">Snapshots</button>
       </div>
     </div>
     <div class="content" id="content"></div>
@@ -224,6 +236,16 @@ table.plain { width: 100%; border-collapse: collapse; font-size: 13px } table.pl
     <button id="lightbox-fit" title="Fit to window (0)">Fit</button><button id="lightbox-actual" title="Actual size (1)">1:1</button>
     <a class="link" id="lightbox-open" target="_blank" rel="noopener">Open original</a><button id="lightbox-close" title="Close (Esc)">Close</button></div>
   <div class="stage fit" id="lightbox-stage"><img id="lightbox-image" alt=""></div>
+</dialog>
+<dialog id="view-snapshots" aria-labelledby="snapshot-title">
+  <div class="row gap-s"><h2 id="snapshot-title">Viewer snapshots</h2><button id="close-snapshots" type="button">Close</button></div>
+  <form id="snapshot-form" class="row gap-s">
+    <input id="snapshot-name" class="grow" aria-label="Snapshot name" placeholder="Optional name" maxlength="80">
+    <button type="submit">Capture</button>
+  </form>
+  <ul id="snapshot-list"></ul>
+  <input id="snapshot-reference" aria-label="Snapshot reference" readonly hidden>
+  <div id="snapshot-status" role="status" aria-live="polite"></div>
 </dialog>
 <script>
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -243,6 +265,202 @@ const ui = {
   guide: { blocking: true, warning: true, info: false },
   docCache: new Map(),
 };
+
+// ---------------------------------------------------------------- Viewer captures
+
+const captureAvailable = ['127.0.0.1', 'localhost'].includes(location.hostname) && Boolean(globalThis.crypto?.randomUUID);
+const tabCaptureId = captureAvailable ? crypto.randomUUID() : null;
+let lastViewerInteraction = Date.now();
+let lastCaptureKey = '';
+let lastCaptureAt = 0;
+let captureUpdating = false;
+let pendingViewerContext = null;
+
+function viewerContext() {
+  if (!state || state.session !== session) return null;
+
+  const route = parseRoute();
+  return {
+    session, revision: state.document.revision, mode: route.page,
+    target_kind: route.id ? route.page : null, target_id: route.id || null,
+    route_query: route.params.toString(),
+    filters: { requirements: ui.filters, doc_filter: ui.docFilter, doc_query: ui.docQuery, doc_view: ui.docView, guide: ui.guide },
+    scroll_top: $('#content').scrollTop, last_interaction_unix_ms: lastViewerInteraction,
+  };
+}
+
+async function captureRequest(request, id = null) {
+  const endpoint = request ? '/api/viewer-context' : '/api/viewer-snapshots' + (id ? '?id=' + encodeURIComponent(id) : '');
+  const options = request ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) } : {};
+  const response = await fetch(endpoint, options);
+  const reply = await response.json();
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.result;
+}
+
+async function publishViewerContext() {
+  if (!captureAvailable || captureUpdating) return;
+  const context = viewerContext();
+  if (!context) return;
+
+  const key = JSON.stringify(context);
+  if (key === lastCaptureKey && Date.now() - lastCaptureAt < 30000) return;
+
+  captureUpdating = true;
+  try {
+    await captureRequest({ action: 'publish', id: tabCaptureId, context });
+    lastCaptureKey = key;
+    lastCaptureAt = Date.now();
+  } catch {
+    // A later tick retries the latest viewer state.
+  } finally {
+    captureUpdating = false;
+  }
+}
+
+async function refreshSnapshots() {
+  const snapshots = await captureRequest();
+  const list = $('#snapshot-list');
+  list.replaceChildren();
+  const names = new Set(snapshots.map(snapshot => snapshot.name));
+  let next = 1;
+  while (names.has('Snapshot ' + next)) next++;
+  $('#snapshot-name').placeholder = 'Snapshot ' + next;
+
+  if (!snapshots.length) {
+    const empty = document.createElement('li');
+    empty.textContent = 'No snapshots';
+    list.append(empty);
+  }
+
+  for (const snapshot of snapshots) {
+    const row = document.createElement('li');
+    row.className = 'row gap-s';
+    const name = document.createElement('span');
+    name.className = 'grow';
+    name.textContent = snapshot.name;
+    name.title = snapshot.session;
+    const actions = document.createElement('div');
+    actions.className = 'snapshot-actions';
+    actions.append(
+      snapshotButton('Restore', snapshot, () => restoreSnapshot(snapshot.id)),
+      snapshotButton('Copy reference', snapshot, () => copySnapshotReference(snapshot)),
+      snapshotButton('Delete', snapshot, async () => {
+        await captureRequest({ action: 'delete', id: snapshot.id });
+        await refreshSnapshots();
+        $('#snapshot-status').textContent = 'Snapshot deleted.';
+      }),
+    );
+    row.append(name, actions);
+    list.append(row);
+  }
+}
+
+function snapshotButton(label, snapshot, handler) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.setAttribute('aria-label', label + ' ' + snapshot.name);
+  button.addEventListener('click', () => snapshotAction(handler));
+  return button;
+}
+
+async function snapshotAction(handler) {
+  $('#snapshot-status').textContent = '';
+  $('#snapshot-reference').hidden = true;
+  try {
+    await handler();
+  } catch (error) {
+    $('#snapshot-status').textContent = error.message;
+  }
+}
+
+async function copySnapshotReference(snapshot) {
+  const value = 'atk-agents snapshot ' + JSON.stringify(snapshot.name) + ' [' + snapshot.id + ']';
+  try {
+    await navigator.clipboard.writeText(value);
+    $('#snapshot-status').textContent = 'Reference copied.';
+  } catch {
+    const reference = $('#snapshot-reference');
+    reference.hidden = false;
+    reference.value = value;
+    reference.select();
+    $('#snapshot-status').textContent = 'Press Ctrl+C or ⌘C to copy the selected reference.';
+  }
+}
+
+async function restoreSnapshot(id) {
+  const snapshot = await captureRequest(null, id);
+  const context = snapshot.context;
+  const knownPage = ['overview', 'decisions', 'work', 'documents', 'project', 'requirements', 'pillars', 'team', 'guide', 'requirement', 'role', 'pillar', 'document', 'goal'].includes(context.mode);
+  if (!knownPage) throw new Error('The snapshot contains an unknown page.');
+
+  const priorSession = session;
+  session = context.session;
+  await loadSessions();
+  if (priorSession !== session) {
+    ui.docCache.clear();
+    listen();
+  }
+
+  const filters = context.filters || {};
+  for (const key of Object.keys(ui.filters)) {
+    if (typeof filters.requirements?.[key] === 'string') ui.filters[key] = filters.requirements[key];
+  }
+  for (const [key, savedKey] of [['docFilter', 'doc_filter'], ['docQuery', 'doc_query'], ['docView', 'doc_view']]) {
+    if (typeof filters[savedKey] === 'string') ui[key] = filters[savedKey];
+  }
+  for (const key of Object.keys(ui.guide)) {
+    if (typeof filters.guide?.[key] === 'boolean') ui.guide[key] = filters.guide[key];
+  }
+
+  const target = context.target_id ? '/' + encodeURIComponent(context.target_id) : '';
+  const query = context.route_query ? '?' + new URLSearchParams(context.route_query) : '';
+  const url = new URL(location.href);
+  url.searchParams.set('session', session);
+  url.hash = '/' + context.mode + target + query;
+  history.replaceState(null, '', url);
+  pendingViewerContext = context;
+  await load();
+  $('#snapshot-status').textContent = snapshot.stale ? 'View restored. The saved team revision has changed.' : 'View restored.';
+}
+
+function openSnapshots() {
+  if ($('#view-snapshots').open) return;
+  $('#view-snapshots').showModal();
+  snapshotAction(refreshSnapshots);
+}
+
+$('#open-snapshots').hidden = !captureAvailable;
+$('#open-snapshots').addEventListener('click', openSnapshots);
+$('#close-snapshots').addEventListener('click', () => $('#view-snapshots').close());
+$('#snapshot-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  snapshotAction(async () => {
+    const context = viewerContext();
+    if (!context) throw new Error('Open a saved team to capture a snapshot.');
+
+    const nameInput = $('#snapshot-name');
+    const saved = await captureRequest({ action: 'save', id: crypto.randomUUID(), name: nameInput.value, context });
+    nameInput.value = '';
+    await refreshSnapshots();
+    $('#snapshot-status').textContent = 'Saved ' + saved.name + '.';
+  });
+});
+
+if (captureAvailable) {
+  for (const event of ['pointerdown', 'keydown', 'input']) {
+    document.addEventListener(event, () => { lastViewerInteraction = Date.now(); }, { passive: true });
+  }
+  setInterval(publishViewerContext, 1250);
+  window.addEventListener('pagehide', () => {
+    lastCaptureKey = '';
+    fetch('/api/viewer-context', {
+      method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'close', id: tabCaptureId }),
+    }).catch(() => {});
+  });
+}
 
 // ---------------------------------------------------------------- Data
 
@@ -1234,6 +1452,11 @@ async function load() {
 
     state = team;
     render();
+    if (pendingViewerContext?.session === requested) {
+      $('#content').scrollTop = pendingViewerContext.scroll_top;
+      pendingViewerContext = null;
+    }
+    publishViewerContext();
   } catch (error) {
     if (session === requested) showLoadMessage('Could not load this team. ' + error.message);
   }
@@ -1250,5 +1473,7 @@ $('#session').addEventListener('change', () => {
 });
 window.addEventListener('hashchange', () => { render(); $('#content').scrollTop = 0; });
 
-loadSessions().then(() => { listen(); return load(); });
+loadSessions().then(() => { listen(); return load(); }).then(() => {
+  if (captureAvailable && new URLSearchParams(location.search).get('view_snapshots') === '1') openSnapshots();
+});
 </script>

@@ -1,7 +1,7 @@
 mod build_identity;
 mod markdown;
 
-use atk_agents::{DesignDocument, Document, DocumentKind, Result, audio_mime, gaps, image_mime, project_relative, read_document_file, resolve_reference, session_dir, sibling_audio};
+use atk_agents::{DesignDocument, Document, DocumentKind, Result, audio_mime, gaps, image_mime, project_relative, read_document_file, resolve_reference, session_dir, sibling_audio, viewer_context};
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -15,6 +15,7 @@ use std::{
 };
 
 const CHANGE_EVENT: &[u8] = b"event: change\ndata: {}\n\n";
+const MAX_CAPTURE_BODY: usize = 16 * 1024;
 
 fn main() -> Result<()> {
     let mut project = PathBuf::from(".");
@@ -155,10 +156,19 @@ fn serve(mut stream: TcpStream, project: &Path, session: &str, events: &SyncSend
     let mut reader = BufReader::new(&stream);
     reader.by_ref().take(4096).read_line(&mut request)?;
 
+    let mut parts = request.split_whitespace();
+    let method = parts.next();
+    let target = parts.next().unwrap_or("");
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let snapshot_path = matches!(path, "/api/viewer-context" | "/api/viewer-snapshots");
+
     let mut range = None;
+    let mut capture_headers = BTreeMap::new();
+    let mut duplicate_capture_header = false;
+    let mut header_limit = reader.by_ref().take(32 * 1024);
     loop {
         let mut line = String::new();
-        let read = reader.by_ref().take(8192).read_line(&mut line)?;
+        let read = header_limit.read_line(&mut line)?;
         if read == 0 || line.trim().is_empty() {
             break;
         }
@@ -167,13 +177,15 @@ fn serve(mut stream: TcpStream, project: &Path, session: &str, events: &SyncSend
             if name.trim().eq_ignore_ascii_case("range") {
                 range = Some(value.trim().to_owned());
             }
+            if snapshot_path {
+                let key = name.trim().to_ascii_lowercase();
+                if capture_headers.insert(key, value.trim().to_owned()).is_some() {
+                    duplicate_capture_header = true;
+                }
+            }
         }
     }
 
-    let mut parts = request.split_whitespace();
-    let method = parts.next();
-    let target = parts.next().unwrap_or("");
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
     let requested = query_value(query, "session").unwrap_or_else(|| session.to_owned());
     let selected = if session_dir(project, &requested).is_ok() { requested.as_str() } else { session };
 
@@ -185,7 +197,38 @@ fn serve(mut stream: TcpStream, project: &Path, session: &str, events: &SyncSend
         return Ok(());
     }
 
-    let reply = match (method, path) {
+    let reply = if snapshot_path {
+        let host = capture_headers.get("host").map(String::as_str).unwrap_or("");
+        let port = stream.local_addr()?.port();
+        let local_host = [format!("127.0.0.1:{port}"), format!("localhost:{port}")].iter().any(|valid| valid.eq_ignore_ascii_case(host))
+            || (port == 80 && (host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost")));
+        let local = stream.peer_addr()?.ip().is_loopback() && local_host && !duplicate_capture_header;
+        if !local {
+            capture_reply("403 Forbidden", Err("Viewer captures are only available at the local viewer address".into()))
+        } else if method == Some("POST") && path == "/api/viewer-context" {
+            let origin = format!("http://{host}");
+            if capture_headers.get("origin").is_none_or(|value| !value.eq_ignore_ascii_case(&origin)) {
+                capture_reply("403 Forbidden", Err("Viewer capture requires a same-origin request".into()))
+            } else {
+                let result = update_capture(project, &capture_headers, &mut reader);
+                match result {
+                    Ok(value) => capture_reply("200 OK", Ok(value)),
+                    Err(error) => capture_reply("400 Bad Request", Err(error)),
+                }
+            }
+        } else if method == Some("GET") && path == "/api/viewer-snapshots" {
+            let result = match query_value(query, "id") {
+                Some(id) => viewer_context::get(project, Some(&id), true),
+                None => viewer_context::list(project, true),
+            };
+            match result {
+                Ok(value) => capture_reply("200 OK", Ok(value)),
+                Err(error) => capture_reply("400 Bad Request", Err(error)),
+            }
+        } else {
+            capture_reply("405 Method Not Allowed", Err("Unsupported viewer capture request".into()))
+        }
+    } else { match (method, path) {
         (Some("GET"), "/") => Reply::text("200 OK", "text/html; charset=utf-8", include_str!("../web/index.html").to_string()),
         (Some("GET"), "/api/sessions") => {
             let mut sessions: Vec<_> = saved_sessions(project).map(|(id, _)| id).collect();
@@ -197,7 +240,7 @@ fn serve(mut stream: TcpStream, project: &Path, session: &str, events: &SyncSend
         (Some("GET"), "/api/brief") => brief_reply(project, selected, &query_value(query, "work").unwrap_or_default()),
         (Some("GET"), "/api/asset") => asset(project, &query_value(query, "path").unwrap_or_default(), range.as_deref()),
         _ => Reply::text("404 Not Found", "text/plain; charset=utf-8", "Unknown route".into()),
-    };
+    }};
 
     let sandbox = if reply.mime == "image/svg+xml" { "Content-Security-Policy: sandbox\r\n" } else { "" };
     let ranges = if reply.mime.starts_with("audio/") { "Accept-Ranges: bytes\r\n" } else { "" };
@@ -205,6 +248,34 @@ fn serve(mut stream: TcpStream, project: &Path, session: &str, events: &SyncSend
     write!(stream, "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\n{sandbox}{ranges}{content_range}Cache-Control: no-store\r\nConnection: close\r\n\r\n", reply.status, reply.mime, reply.body.len())?;
     stream.write_all(&reply.body)?;
     Ok(())
+}
+
+fn capture_reply(status: &'static str, result: Result<serde_json::Value>) -> Reply {
+    let body = match result {
+        Ok(value) => json!({"ok":true,"result":value}),
+        Err(error) => json!({"ok":false,"error":error.to_string()}),
+    };
+    Reply::text(status, "application/json", body.to_string())
+}
+
+fn update_capture(project: &Path, headers: &BTreeMap<String, String>, request: &mut impl Read) -> Result<serde_json::Value> {
+    if headers.contains_key("transfer-encoding") {
+        return Err("Viewer capture requires a fixed request length".into());
+    }
+
+    if headers.get("content-type").and_then(|value| value.split(';').next()).is_none_or(|value| !value.trim().eq_ignore_ascii_case("application/json")) {
+        return Err("Viewer capture requires a JSON request".into());
+    }
+
+    let length: usize = headers.get("content-length").ok_or("Viewer capture has no request length")?.parse()?;
+    if length > MAX_CAPTURE_BODY {
+        return Err("Viewer capture is too large".into());
+    }
+
+    let mut body = vec![0; length];
+    request.read_exact(&mut body)?;
+    let request = serde_json::from_slice(&body)?;
+    viewer_context::update(project, request)
 }
 
 fn query_value(query: &str, key: &str) -> Option<String> {

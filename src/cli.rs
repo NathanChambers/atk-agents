@@ -1,4 +1,5 @@
 mod build_identity;
+mod editor_jobs;
 #[allow(dead_code)]
 mod mcp;
 mod recording;
@@ -8,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     env, fs,
+    ffi::OsString,
     io::{self, Read},
     path::{Path, PathBuf},
     process::ExitCode,
@@ -300,6 +302,14 @@ define_commands! {
     ExportAgents {
         overwrite: Option<bool>,
     },
+    ListViewerSessions,
+    ViewerContext {
+        id: Option<String>,
+    },
+    ListViewerSnapshots,
+    ViewerSnapshot {
+        id: String,
+    },
     Status {
         role: Option<String>,
     },
@@ -329,7 +339,7 @@ define_commands! {
 
 impl Command {
     fn edits(&self) -> bool {
-        let reading = matches!(self, Command::Status { .. } | Command::Schedule { .. } | Command::GoalReadiness { .. } | Command::Digest { .. } | Command::Inspect { .. } | Command::Brief { .. } | Command::RenderAgent { .. } | Command::Rules | Command::Help { .. });
+        let reading = matches!(self, Command::Status { .. } | Command::Schedule { .. } | Command::GoalReadiness { .. } | Command::Digest { .. } | Command::Inspect { .. } | Command::Brief { .. } | Command::RenderAgent { .. } | Command::Rules | Command::Help { .. } | Command::ListViewerSessions | Command::ViewerContext { .. } | Command::ListViewerSnapshots | Command::ViewerSnapshot { .. });
         reading == false
     }
 }
@@ -392,11 +402,16 @@ fn run() -> Result<Value> {
     let mut session = String::from("default");
     let mut input = None;
     let mut mcp_mode = false;
+    let mut editor_host = false;
     let mut debug = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--mcp" {
             mcp_mode = true;
+            continue;
+        }
+        if arg == "--editor-job-host" {
+            editor_host = true;
             continue;
         }
         if arg == "--debug" && debug == false {
@@ -409,7 +424,7 @@ fn run() -> Result<Value> {
         }
 
         if arg == "--help" || arg == "-h" {
-            return Ok(json!("atk-agents-cli [--project DIR] [--session ID] [--file FILE | --command JSON]; accepts JSON commands or arrays via stdin. Use --mcp for stdio MCP, --commands for machine-readable help, or --debug to record commands and revisions. Use --replay FILE to read a recording and --version or -V for build identity."));
+            return Ok(json!("atk-agents-cli [--project DIR] [--session ID] [--file FILE | --command JSON]; accepts JSON commands or arrays via stdin. Use batch_submit, batch_status, and editor_lease for reconnectable session jobs. Use --mcp for stdio MCP, --commands for machine-readable help, or --debug to record commands and revisions. Use --replay FILE to read a recording and --version or -V for build identity."));
         }
 
         let value = args.next().ok_or("Missing option value")?;
@@ -420,6 +435,12 @@ fn run() -> Result<Value> {
             "--file" if input.is_none() => input = Some(fs::read_to_string(value)?),
             _ => return Err(format!("Unknown or repeated option {arg}").into()),
         }
+    }
+
+    if editor_host {
+        let directory = session_dir(&project, &session)?;
+        editor_jobs::serve(&directory, move |request| execute_job(&project, &session, request))?;
+        return Ok(Value::Null);
     }
 
     if mcp_mode {
@@ -446,6 +467,14 @@ fn run() -> Result<Value> {
 }
 
 fn execute_recorded(project: &Path, session: &str, name: &str, arguments: &Value, recording: Option<&mut recording::Recording>, mcp_mode: bool) -> std::result::Result<Value, String> {
+    if editor_jobs::is_control(name) {
+        let request = mcp::native_command(name, arguments)?;
+        let project = std::path::absolute(project).map_err(|error| error.to_string())?;
+        let directory = session_dir(&project, session).map_err(|error| error.to_string())?;
+        let launch_args = [OsString::from("--project"), project.into_os_string(), "--session".into(), session.into()];
+        return editor_jobs::route(&directory, &launch_args, &request);
+    }
+
     let execute = |revisions: &mut [Option<u64>; 2]| {
         if mcp_mode && name == "batch" {
             mcp::batch_commands(arguments)?;
@@ -467,6 +496,23 @@ fn execute_recorded(project: &Path, session: &str, name: &str, arguments: &Value
         eprintln!("Could not record command outcome: {error}. Check the project before retrying.");
     }
     outcome
+}
+
+fn execute_job(project: &Path, session: &str, request: Value) -> Value {
+    let mut revisions = [None, None];
+    let outcome = mcp::call_local(request, "batch", |name, arguments| {
+        mcp_execute(project, session, name, arguments, &mut revisions)
+    });
+    match outcome {
+        Ok(reply) => {
+            let mut receipt = envelope(reply);
+            if let Some(revision) = revisions[1] {
+                receipt["saved_revision"] = json!(revision);
+            }
+            receipt
+        }
+        Err(error) => json!({"ok":false,"error":error}),
+    }
 }
 
 fn envelope(reply: Value) -> Value {
@@ -512,9 +558,19 @@ fn mcp_catalog() -> Vec<Value> {
     let mut tools: Vec<_> = definitions.as_object().unwrap().iter().map(|(name, schema)| {
         let mut schema = schema.clone();
         schema["properties"]["compact"] = json!({"type":"boolean","description":"Use a concise command result and automatic gaps."});
-        mcp::tool(name, schema)
+        let mut tool = mcp::tool(name, schema);
+        let description = match name.as_str() {
+            "list_viewer_sessions" => "List live ATK-Agents viewer tabs for this project.",
+            "viewer_context" => "Read the current page, selected record, and filters in an ATK-Agents viewer tab. Omit the ID when one tab is live.",
+            "list_viewer_snapshots" => "List saved ATK-Agents viewer snapshots.",
+            "viewer_snapshot" => "Read a named ATK-Agents viewer snapshot by its copied ID and check whether the team revision has changed.",
+            _ => return tool,
+        };
+        tool["description"] = json!(description);
+        tool
     }).collect();
     tools.push(mcp::batch_tool("batch"));
+    tools.extend(editor_jobs::tools());
     tools
 }
 
@@ -669,6 +725,10 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
     match &command {
         Command::Rules => return Ok(rules_reply(slot.as_ref())),
         Command::Help { topic } => return Ok(help_reply(topic.as_deref())),
+        Command::ListViewerSessions => return atk_agents::viewer_context::list(project, false),
+        Command::ViewerContext { id } => return atk_agents::viewer_context::get(project, id.as_deref(), false),
+        Command::ListViewerSnapshots => return atk_agents::viewer_context::list(project, true),
+        Command::ViewerSnapshot { id } => return atk_agents::viewer_context::get(project, Some(id), true),
         _ => {}
     }
 
@@ -680,7 +740,7 @@ fn apply(project: &Path, session: &str, slot: &mut Option<Document>, command: Co
     };
 
     let reply = match command {
-        Command::CreateTeam { .. } | Command::Rules | Command::Help { .. } => unreachable!(),
+        Command::CreateTeam { .. } | Command::Rules | Command::Help { .. } | Command::ListViewerSessions | Command::ViewerContext { .. } | Command::ListViewerSnapshots | Command::ViewerSnapshot { .. } => unreachable!(),
         Command::ProposeLesson { by, lesson } => {
             let id = lesson.id.clone();
             document.propose_lesson(&by, lesson)?;
@@ -1026,6 +1086,10 @@ fn command_example(name: &str) -> Option<Value> {
         "status" => json!({"command":"status","role":"art-director"}),
         "digest" => json!({"command":"digest","goal":"world"}),
         "set_project" => json!({"command":"set_project","ceremony":"light"}),
+        "list_viewer_sessions" => json!({"command":"list_viewer_sessions"}),
+        "viewer_context" => json!({"command":"viewer_context"}),
+        "list_viewer_snapshots" => json!({"command":"list_viewer_snapshots"}),
+        "viewer_snapshot" => json!({"command":"viewer_snapshot","id":"861a2a23-955b-4b7f-a3fc-7cd3015a6c46"}),
         _ => return None,
     };
     Some(example)

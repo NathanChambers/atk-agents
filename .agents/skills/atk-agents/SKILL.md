@@ -7,6 +7,8 @@ Use `atk-agents-cli --project DIR --session ID` with JSON commands through stdin
 
 Batch steps when their inputs are known. Send a JSON array or use `{"commands":[...],"compact":true}` with the CLI or MCP `batch` tool. A compact assignment returns a request for its execution brief. Fetch that brief when the work is runnable. To preview a batch against the current session without saving, add `"dry_run":true`.
 
+For long work, use `batch_submit` with a stable `id` and native `commands`. If the client times out, use `batch_status` before retrying with the same ID and commands. Use its one-based `reply` field to retrieve a saved command reply. To save multiple team edits together, include one native `batch` command as the job's sole command. If a job reports `interrupted`, check the saved team revision and receipts before deciding what to submit next.
+
 ## Starting a conversation
 
 - Read the project’s `AGENTS.md` for its project root, team session and any required preflight checks.

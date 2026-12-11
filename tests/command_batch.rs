@@ -4,7 +4,8 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::{SystemTime, UNIX_EPOCH},
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 fn project(label: &str) -> PathBuf {
@@ -37,6 +38,39 @@ fn mcp_call(project: &Path, name: &str, arguments: &Value) -> Value {
     assert!(output.status.success());
     let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
     reply["result"].clone()
+}
+
+#[test]
+fn editor_job_preserves_native_team_batch_across_mcp_and_cli_invocations() {
+    let project = project("editor-job");
+    let submitted = mcp_call(&project, "batch_submit", &json!({"id":"start-team","commands":[
+        {"command":"batch","commands":[
+            {"command":"create_team","name":"Recovered team"},
+            {"command":"set_role","role":{"id":"lead","title":"Lead"}}
+        ]}
+    ]}));
+    assert_eq!(submitted["structuredContent"]["result"]["id"], "start-team", "{submitted}");
+    let status_request = json!({"command":"batch_status","id":"start-team"});
+    let started = Instant::now();
+    loop {
+        let (ok, status) = cli(&project, &status_request);
+        assert!(ok, "{status}");
+        if status["result"]["state"] == "completed" {
+            assert_eq!(status["result"]["saved_revision"], 1);
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "{status}");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let (ok, receipt) = cli(&project, &json!({"command":"batch_status","id":"start-team","reply":1}));
+    assert!(ok, "{receipt}");
+    assert_eq!(receipt["result"]["reply"]["ok"], true);
+    let document = atk_agents::Document::load(&atk_agents::session_dir(&project, "test").unwrap()).unwrap();
+    assert_eq!(document.revision, 1);
+    assert!(document.roles.iter().any(|role| role.id == "lead"));
+    let (ok, lease) = cli(&project, &json!({"command":"editor_lease","action":"close_when_idle"}));
+    assert!(ok, "{lease}");
+    assert_eq!(lease["result"]["closing"], true);
 }
 
 #[test]
